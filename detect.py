@@ -1,20 +1,20 @@
-"""Detect healthy / spoiled tea leaves and save annotated images.
+"""Classify tea leaves (healthy / spoiled / tea mosquito bug) and save annotated images.
 
 HOW TO USE
   1. Paste the path of an image (or a folder of images) into IMAGE_PATH below.
   2. Run:   .venv\\Scripts\\python detect.py
-  The annotated result opens on screen and is saved to
-      test/healthy/<name>.jpg   or   test/spoiled/<name>.jpg
+  The annotated result opens on screen and is saved to the folder named after
+  the verdict: test/healthy/, test/spoiled/ or test/tea_mosquito_bug/.
 
 You can also pass paths on the command line instead of editing the file:
       .venv\\Scripts\\python detect.py "C:\\photos\\leaf1.jpg" "C:\\photos\\more_leaves"
 
 What the boxes mean
-  * Big box (green = HEALTHY, red = SPOILED): the leaf, with the model's verdict
-    and confidence. The verdict comes from the trained classifier.
-  * Orange boxes (spoiled leaves only): discoloured tissue (brown, yellow or
-    dead patches) found by colour analysis inside the leaf. They show where the
-    damage is. They are not a second opinion on the verdict.
+  * Big box (green = HEALTHY, red = SPOILED, violet = TEA MOSQUITO BUG): the
+    leaf, with the model's verdict and confidence, from the trained classifier.
+  * Orange boxes (anything other than healthy): discoloured tissue (brown,
+    yellow or dead patches) found by colour analysis inside the leaf. They show
+    where the damage is. They are not a second opinion on the verdict.
 """
 
 # ============ PASTE YOUR IMAGE OR FOLDER PATH HERE ============
@@ -42,8 +42,14 @@ from prepare_data import leaf_mask
 
 OUT_DIR = ROOT / "test"
 WORK = 640  # analysis resolution (long side); boxes are scaled back to the photo
-COLORS = {"healthy": (30, 200, 60), "spoiled": (230, 30, 30)}
+COLORS = {"healthy": (30, 200, 60), "spoiled": (230, 30, 30),
+          "tea mosquito bug": (165, 60, 200)}
 AREA_COLOR = (255, 150, 0)
+
+
+def slug(name: str) -> str:
+    """Class name as a folder name: 'tea mosquito bug' -> 'tea_mosquito_bug'."""
+    return name.replace(" ", "_")
 
 
 def find_leaf(small: np.ndarray):
@@ -106,7 +112,7 @@ def annotate(img, verdict, conf, leaf_box, areas, damaged_frac):
     d.rectangle(leaf_box, outline=color, width=lw)
     text = f"{verdict.upper()} {conf:.0%}"
     draw_label(d, leaf_box[0], leaf_box[1], text, color, font(max(16, round(min(w, h) / 22))), w)
-    if verdict == "spoiled":
+    if verdict != "healthy":
         if areas:
             note = f"orange = damaged area (~{damaged_frac:.0%} of leaf)"
         elif damaged_frac >= 0.3:
@@ -135,7 +141,7 @@ def detect(model, size, classes, device, path: Path):
     to_photo = lambda b: tuple(int(round(v * scale)) for v in b)
     leaf_box = to_photo((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
     areas, frac = [], 0.0
-    if verdict == "spoiled":
+    if verdict != "healthy":
         boxes, frac = damaged_areas(small, leaf)
         box_area = lambda b: (b[2] - b[0]) * (b[3] - b[1])
         # A damage box as big as the leaf box adds nothing; the note reports the share.
@@ -173,26 +179,29 @@ def main():
     files = collect(args.inputs or [path.strip().strip('"').strip("'")], out)
     if not files:
         sys.exit("No images found.")
-    for c in ("healthy", "spoiled"):
-        (out / c).mkdir(parents=True, exist_ok=True)
-
     model, size, classes, device = load(args.model)
+    for c in classes:
+        (out / slug(c)).mkdir(parents=True, exist_ok=True)
+
     rows, last = [], None
     for f in files:
         annotated, verdict, conf, prob, frac = detect(model, size, classes, device, f)
         # Prefix with the source folder name so files from different folders don't collide.
-        dest = out / verdict / f"{f.parent.name}__{f.stem}.jpg".replace(" ", "_")
+        dest = out / slug(verdict) / f"{f.parent.name}__{f.stem}.jpg".replace(" ", "_")
         annotated.save(dest, quality=92)
-        rows.append({"image": str(f), "prediction": verdict, "confidence": f"{conf:.4f}",
-                     "p_healthy": f"{prob[0]:.4f}", "p_spoiled": f"{prob[1]:.4f}",
-                     "damaged_fraction": f"{frac:.3f}" if verdict == "spoiled" else "",
-                     "annotated": str(dest)})
-        print(f"{verdict.upper():8s} {conf:6.1%}  {f}  ->  {dest}")
+        row = {"image": str(f), "prediction": verdict, "confidence": f"{conf:.4f}"}
+        row.update({f"p_{slug(c)}": f"{prob[i]:.4f}" for i, c in enumerate(classes)})
+        row["damaged_fraction"] = f"{frac:.3f}" if verdict != "healthy" else ""
+        row["annotated"] = str(dest)
+        rows.append(row)
+        print(f"{verdict.upper():18s} {conf:6.1%}  {f}  ->  {dest}")
         last = annotated
 
-    n_sp = sum(r["prediction"] == "spoiled" for r in rows)
-    where = rows[0]["annotated"] if len(rows) == 1 else f"{out / 'healthy'} and {out / 'spoiled'}"
-    print(f"\n{len(rows)} image(s): {len(rows) - n_sp} healthy, {n_sp} spoiled. Saved to {where}")
+    from collections import Counter
+    tally = Counter(r["prediction"] for r in rows)
+    where = rows[0]["annotated"] if len(rows) == 1 else str(out)
+    counts = ", ".join(f"{tally.get(c, 0)} {c}" for c in classes)
+    print(f"\n{len(rows)} image(s): {counts}. Saved to {where}")
     if len(rows) > 1:
         with open(out / "results.csv", "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=list(rows[0]))

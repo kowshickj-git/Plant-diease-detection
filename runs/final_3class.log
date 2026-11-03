@@ -1,0 +1,10 @@
+training final model on all 1684 images
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[final] epoch   1/30  loss 0.5133  train-acc 0.883  60.4s
+[final] epoch   5/30  loss 0.3068  train-acc 0.993  28.6s
+[final] epoch  10/30  loss 0.3019  train-acc 0.996  28.6s
+[final] epoch  15/30  loss 0.2959  train-acc 0.999  28.7s
+[final] epoch  20/30  loss 0.2927  train-acc 0.999  28.6s
+[final] epoch  25/30  loss 0.2912  train-acc 1.000  28.6s
+[final] epoch  30/30  loss 0.2912  train-acc 1.000  28.6s
+saved D:\PROJECT\tea sickness dataset\models\tea_leaf_classifier.pt

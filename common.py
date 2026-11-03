@@ -12,7 +12,9 @@ import torch
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent
-CLASSES = ["healthy", "spoiled"]
+# Class 2 was added after the first binary model; checkpoints record their own
+# class list, so an older 2-class model still loads (see build_model).
+CLASSES = ["healthy", "spoiled", "tea mosquito bug"]
 MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 STD = np.array([0.229, 0.224, 0.225], np.float32)
 
@@ -22,8 +24,12 @@ BLUE_PAPER = np.array([150, 200, 212], np.float32)
 WHITE_PAPER = np.array([226, 218, 222], np.float32)
 
 
-def build_model(arch: str, pretrained: bool = True, drop_path: float = 0.1):
-    return timm.create_model(arch, pretrained=pretrained, num_classes=len(CLASSES),
+def build_model(arch: str, pretrained: bool = True, drop_path: float = 0.1,
+                num_classes: int = None):
+    """num_classes defaults to the current CLASSES; pass the checkpoint's own
+    count when loading a model trained before a class was added."""
+    return timm.create_model(arch, pretrained=pretrained,
+                             num_classes=num_classes or len(CLASSES),
                              drop_path_rate=drop_path)
 
 
@@ -33,6 +39,33 @@ def to_tensor(img: Image.Image) -> torch.Tensor:
 
 
 # ---------------------------------------------------------------- inference input
+# The three sources were photographed at very different resolutions: cut-out
+# leaves are ~560px (healthy), ~510px (spoiled) but only ~160px for tea
+# mosquito bug, whose images arrive as 256x256. The ranges do not overlap at
+# all, so "is this leaf blurry?" separates the pest class perfectly without
+# looking at the damage - the same kind of shortcut as the paper colour, and a
+# worse one, because a camera frame is sharp and the model would then never
+# recognise real bug damage.
+#
+# So every leaf, of every class, is resampled through a resolution drawn from
+# one common range before it is pasted. Resolution then carries no information
+# about the class. RES_RANGE's top is low enough that the pest images can
+# reach it; its bottom is near their smallest.
+RES_RANGE = (70, 150)
+RES_EVAL = 120  # fixed point in that range, for repeatable evaluation
+
+
+def resample_through(img: Image.Image, long_side: int) -> Image.Image:
+    """Send an image down to long_side and back, discarding finer detail."""
+    w, h = img.size
+    m = max(w, h)
+    if m <= long_side:
+        return img
+    s = long_side / m
+    small = img.resize((max(1, round(w * s)), max(1, round(h * s))), Image.BICUBIC)
+    return small.resize((w, h), Image.BICUBIC)
+
+
 def pad_to_square(img: Image.Image) -> Image.Image:
     """Pad a photo to a square with its own border colour (never stretch it).
 
@@ -108,11 +141,14 @@ def color_jitter_leaf(rgb: np.ndarray, rng: np.random.Generator) -> np.ndarray:
 
 
 def composite(leaf_rgba: Image.Image, bg: np.ndarray, rng: np.random.Generator,
-              augment: bool, leaf_frac: float = 0.72) -> Image.Image:
+              augment: bool, leaf_frac: float = 0.72, res: int = None) -> Image.Image:
     """Paste a leaf cut-out onto a square background.
 
     augment=True: random rotation/flip/scale/position, colour jitter, drop
     shadow. augment=False: upright, centred, fixed scale (for evaluation).
+    res: long side to resample the leaf through, overriding the default
+    (random inside RES_RANGE when augmenting, RES_EVAL otherwise). A large
+    value leaves the leaf at full detail, as a sharp camera frame would be.
     """
     size = bg.shape[0]
     leaf = leaf_rgba
@@ -124,6 +160,10 @@ def composite(leaf_rgba: Image.Image, bg: np.ndarray, rng: np.random.Generator,
     bbox = leaf.getchannel("A").getbbox()
     if bbox:
         leaf = leaf.crop(bbox)
+    # Equalise detail across the classes (see RES_RANGE). Done on the cut-out,
+    # before it is scaled onto the canvas, so it acts on the leaf itself.
+    leaf = resample_through(leaf, res if res is not None else
+                            (int(rng.integers(*RES_RANGE)) if augment else RES_EVAL))
     w, h = leaf.size
     s = leaf_frac * size / max(w, h)
     if augment:

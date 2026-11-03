@@ -20,3 +20,11 @@ test/
 
 # Scratch copies of the page used while testing it.
 web/_*.html
+
+# Tea_Mosquito_Bug/ holds 13,500 files (174 MB), but they are 1,500 photographed
+# leaves written out 9 times each: file n and file n+1500 are the same leaf.
+# Only files 1-1500 are committed (17 MB, added explicitly with `git add -f`) -
+# those are exactly one copy of every leaf, which is precisely what
+# prepare_data.py selects, so the training set stays reproducible. The other
+# eight copies carry no new leaves and training re-augments anyway.
+Tea_Mosquito_Bug/*

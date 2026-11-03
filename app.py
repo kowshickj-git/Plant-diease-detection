@@ -11,6 +11,7 @@ requirements are the ones already needed for predict.py.
 """
 import argparse
 import base64
+import csv
 import io
 import json
 import mimetypes
@@ -29,20 +30,56 @@ WEB = ROOT / "web"
 MAX_UPLOAD = 25 * 1024 * 1024  # a phone photo is a few MB; this is plenty
 PREVIEW_PX = 1100  # annotated images are sent back no larger than this
 
-# Two dataset photos shown at the top of the page so the difference between a
-# healthy and an affected leaf is on screen before anything is uploaded.
+# One dataset photo per class, shown at the top of the page so the difference
+# between them is on screen before anything is uploaded. Entries whose files are
+# missing are skipped, so deleting an example does not break the page.
 SHOWCASE = [
     {"verdict": "healthy", "name": "Healthy leaf",
      "original": "healthy/UNADJUSTEDNONRAW_thumb_247.jpg",
      "annotated": "test/healthy/healthy__UNADJUSTEDNONRAW_thumb_247.jpg",
      "note": "Even green across the blade. No brown or yellow patches, "
              "edges and midrib intact."},
-    {"verdict": "spoiled", "name": "Affected leaf",
+    {"verdict": "spoiled", "name": "Diseased leaf",
      "original": "brown blight/UNADJUSTEDNONRAW_thumb_15c.jpg",
      "annotated": "test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_15c.jpg",
-     "note": "Brown dead tissue with a pale centre and a dark rim. The orange "
-             "boxes mark the discoloured areas."},
+     "note": "Brown dead tissue with a pale centre and a dark rim, and a torn "
+             "edge where the tissue has died away."},
+    {"verdict": "tea mosquito bug", "name": "Tea mosquito bug",
+     "original": "Tea_Mosquito_Bug/Tea_Mosquito_Bug12.jpg",
+     "annotated": "test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug12.jpg",
+     "note": "Many small dark sunken spots scattered over tissue that is "
+             "otherwise green - where the bug has fed, not a spreading lesion."},
 ]
+
+def showcase_items():
+    """One example per class for the top of the page.
+
+    Prefers the curated pairs above, but falls back to any example of that
+    class listed in test/results.csv. Regenerating test/ used to delete the
+    exact files SHOWCASE named, which silently emptied the whole section;
+    falling back keeps it working whatever detect.py was last run on.
+    """
+    by_class = {}
+    results = ROOT / "test" / "results.csv"
+    if results.is_file():
+        with results.open(newline="", encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                if (ROOT / r["image"]).is_file() and (ROOT / r["annotated"]).is_file():
+                    by_class.setdefault(r["prediction"], []).append(r)
+
+    items = []
+    for spec in SHOWCASE:
+        if (ROOT / spec["original"]).is_file() and (ROOT / spec["annotated"]).is_file():
+            pair = (spec["original"], spec["annotated"])
+        elif by_class.get(spec["verdict"]):
+            row = by_class[spec["verdict"]][0]
+            pair = (row["image"], row["annotated"])
+        else:
+            continue
+        items.append(dict(spec, original="/img?p=" + quote(pair[0]),
+                          annotated="/img?p=" + quote(pair[1])))
+    return items
+
 
 # ------------------------------------------------------------------ the model
 _model = {"ready": threading.Event(), "error": None, "lock": threading.Lock()}
@@ -62,22 +99,60 @@ def load_model(model_path):
         _model["ready"].set()
 
 
-def run_prediction(data: bytes):
-    from detect import detect
+def _ready_model():
     _model["ready"].wait()
     if _model["error"]:
         raise RuntimeError(_model["error"])
+    return _model
+
+
+def probabilities(prob, classes):
+    return {c: round(float(prob[i]), 4) for i, c in enumerate(classes)}
+
+
+def run_prediction(data: bytes):
+    """Full analysis: verdict plus the annotated image. Used for uploads."""
+    from detect import detect
+    m = _ready_model()
     with _model["lock"]:  # one model instance, so one photo at a time
         annotated, verdict, conf, prob, frac = detect(
-            _model["model"], _model["size"], _model["classes"], _model["device"],
-            io.BytesIO(data))
+            m["model"], m["size"], m["classes"], m["device"], io.BytesIO(data))
     return {
         "verdict": verdict,
         "confidence": round(float(conf), 4),
-        "p_healthy": round(float(prob[0]), 4),
-        "p_spoiled": round(float(prob[1]), 4),
-        "damaged_fraction": round(float(frac), 4) if verdict == "spoiled" else None,
+        "probabilities": probabilities(prob, m["classes"]),
+        "damaged_fraction": round(float(frac), 4) if verdict != "healthy" else None,
         "annotated": as_data_url(annotated),
+    }
+
+
+def run_classify(data: bytes):
+    """Verdict only, no segmentation and no annotated image.
+
+    The upload path runs GrabCut to box the damaged areas, which costs about
+    half a second - far too slow for live camera frames. This path is just the
+    classifier, so the camera can keep up."""
+    import torch
+    import torch.nn.functional as F
+    from common import photo_to_input, to_tensor
+
+    m = _ready_model()
+    img = Image.open(io.BytesIO(data))
+    x = to_tensor(photo_to_input(img, m["size"]))[None].to(m["device"])
+    with _model["lock"], torch.no_grad():
+        views = [x, x.flip(3), x.flip(2), x.flip(2).flip(3)]
+        per_view = torch.stack([F.softmax(m["model"](v).float(), 1)[0] for v in views]).cpu()
+    prob = per_view.mean(0)
+    k = int(prob.argmax())
+    # How many of the four flipped views pick the same class. A clean single
+    # leaf looks the same upside down; a frame of desk or hand does not, so
+    # disagreement is a useful "this is not a leaf" signal that costs nothing.
+    agreement = float((per_view.argmax(1) == k).float().mean())
+    return {
+        "verdict": m["classes"][k],
+        "confidence": round(float(prob[k]), 4),
+        "agreement": round(agreement, 3),
+        "probabilities": probabilities(prob, m["classes"]),
     }
 
 
@@ -107,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "TeaLeafUI/1.0"
 
     def log_message(self, fmt, *args):  # one line per upload is enough
-        if self.command == "POST":
+        if self.command == "POST" and "/api/classify" not in self.path:
             print(f"  {fmt % args}")
 
     # -- helpers
@@ -152,11 +227,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "input_size": _model["size"]})
 
         if path == "/api/showcase":
-            items = [dict(it, original="/img?p=" + quote(it["original"]),
-                          annotated="/img?p=" + quote(it["annotated"]))
-                     for it in SHOWCASE
-                     if (ROOT / it["original"]).is_file() and (ROOT / it["annotated"]).is_file()]
-            return self.send_json(200, {"items": items})
+            return self.send_json(200, {"items": showcase_items()})
 
         if path == "/img":
             rel = dict(p.split("=", 1) for p in query.split("&") if "=" in p).get("p", "")
@@ -175,7 +246,8 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
-        if urlparse(self.path).path != "/api/predict":
+        route = urlparse(self.path).path
+        if route not in ("/api/predict", "/api/classify"):
             return self.send_json(404, {"error": "no such endpoint"})
         length = int(self.headers.get("Content-Length") or 0)
         if not length:
@@ -188,10 +260,11 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.send_json(400, {"error": "that file is not an image Pillow can read"})
         try:
-            result = run_prediction(data)
+            result = run_classify(data) if route == "/api/classify" else run_prediction(data)
         except Exception as e:
             return self.send_json(500, {"error": f"{type(e).__name__}: {e}"})
-        print(f"  -> {result['verdict'].upper()} {result['confidence']:.1%}")
+        if route != "/api/classify":  # camera frames arrive several times a second
+            print(f"  -> {result['verdict'].upper()} {result['confidence']:.1%}")
         self.send_json(200, result)
 
 

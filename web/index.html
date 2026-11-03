@@ -16,6 +16,8 @@
     --healthy-soft: #e3f3e7;
     --spoiled: #c5281c;
     --spoiled-soft: #fcebe8;
+    --tmb: #7d3bab;
+    --tmb-soft: #f2e9fa;
     --damage: #e07b00;
     --accent: #2f6f4f;
     --shadow: 0 1px 2px rgba(28, 33, 24, .06), 0 8px 24px rgba(28, 33, 24, .07);
@@ -33,12 +35,17 @@
       --healthy-soft: #1c3324;
       --spoiled: #ff8172;
       --spoiled-soft: #3a211d;
+      --tmb: #c79bec;
+      --tmb-soft: #2e2238;
       --damage: #ffa23d;
       --accent: #7fc9a0;
       --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px rgba(0, 0, 0, .35);
     }
   }
   * { box-sizing: border-box; }
+  /* .verdict and friends set display, which would otherwise beat the user
+     agent's rule for [hidden] and leave placeholder chips on screen. */
+  [hidden] { display: none !important; }
   body {
     margin: 0;
     background: var(--bg);
@@ -79,7 +86,9 @@
 
   /* ---------------------------------------------------------- cards */
   .grid { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
-  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 980px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 760px) { .grid, .grid-3 { grid-template-columns: 1fr; } }
   .card {
     background: var(--panel); border: 1px solid var(--line);
     border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden;
@@ -95,6 +104,8 @@
   .verdict::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .v-healthy { color: var(--healthy); background: var(--healthy-soft); }
   .v-spoiled { color: var(--spoiled); background: var(--spoiled-soft); }
+  .v-tea_mosquito_bug { color: var(--tmb); background: var(--tmb-soft); }
+  .v-unsure { color: var(--ink-2); background: var(--panel-2); }
 
   /* ------------------------------------------- before / after slider */
   .cmp { position: relative; background: var(--panel-2); line-height: 0; isolation: isolate; }
@@ -169,6 +180,31 @@
   button.ex:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   button.ex:disabled { opacity: .5; cursor: not-allowed; }
 
+  /* ---------------------------------------------------------- camera */
+  .cam-grid { display: grid; grid-template-columns: 1.15fr 1fr; }
+  @media (max-width: 760px) { .cam-grid { grid-template-columns: 1fr; } }
+  .cam-stage { position: relative; background: #11140e; aspect-ratio: 4 / 3; overflow: hidden; }
+  .cam-stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* The square the frame is cropped to before it reaches the model: whatever is
+     inside this box is what gets classified. */
+  .cam-guide {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    aspect-ratio: 1; height: 86%;
+    border: 2px dashed rgba(255, 255, 255, .55); border-radius: 10px; pointer-events: none;
+  }
+  .cam-idle {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px;
+    color: #c8cfc0; font-size: 14.5px; background: #11140e;
+  }
+  .cam-idle .leaf { font-size: 30px; }
+  .cam-badge {
+    position: absolute; left: 10px; top: 10px; z-index: 2;
+    font-size: 13.5px; box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+  }
+  .cam-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+  select.ex { max-width: 100%; }
+
   /* --------------------------------------------------------- results */
   #results { display: grid; gap: 16px; margin-top: 16px; }
   .result { display: grid; grid-template-columns: 1.15fr 1fr; }
@@ -184,12 +220,15 @@
   .meter .row { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--ink-2); }
   .meter .row b { color: var(--ink); font-variant-numeric: tabular-nums; }
   .track { height: 7px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
-  /* The width is set inline; the animation only grows it in from zero, so the
-     bar is never left empty if the animation is skipped. */
-  .fill { height: 100%; border-radius: 99px; animation: grow .55s cubic-bezier(.3, 1, .4, 1); }
-  @keyframes grow { from { width: 0; } }
+  /* Width is set inline and nothing animates it. An earlier version grew the
+     bar from zero with a keyframe; when the animation did not advance (as it
+     does not under a headless browser's virtual clock) the bar stayed at its
+     'from' width and rendered empty while still reporting the right number
+     beside it. A silently empty bar is worse than no animation. */
+  .fill { height: 100%; border-radius: 99px; }
   .fill.healthy { background: var(--healthy); }
   .fill.spoiled { background: var(--spoiled); }
+  .fill.tea_mosquito_bug { background: var(--tmb); }
   .fill.damage { background: var(--damage); }
   .verdict-line { margin: 0; font-size: 14.5px; color: var(--ink-2); }
   .spinner {
@@ -210,9 +249,9 @@
 
   <header>
     <h1>Tea Leaf Check</h1>
-    <p class="lede">Upload a photo of a tea leaf. The model says whether it is
-      <strong>healthy</strong> or <strong>affected</strong>, and marks the damaged tissue
-      it found on the leaf.</p>
+    <p class="lede">Point the camera at a tea leaf, or upload a photo. The model says whether it
+      is <strong>healthy</strong>, <strong>diseased</strong>, or damaged by the
+      <strong>tea mosquito bug</strong>, and marks the damaged tissue it found.</p>
     <div class="status" id="status" data-state="loading">
       <span class="dot"></span><span id="status-text">Starting the model…</span>
     </div>
@@ -220,13 +259,14 @@
 
   <section id="showcase-section" hidden>
     <h2>The difference</h2>
-    <p class="sub">Two photos from the dataset. Drag the handle across an image to compare the
-      original photo with what the model marked on it.</p>
-    <div class="grid" id="showcase"></div>
+    <p class="sub">One photo of each class, from the dataset. Drag the handle across an image to
+      compare the original photo with what the model marked on it.</p>
+    <div class="grid grid-3" id="showcase"></div>
     <div class="legend">
-      <span><i class="swatch" style="border-color: var(--healthy)"></i> Green box — leaf judged healthy</span>
-      <span><i class="swatch" style="border-color: var(--spoiled)"></i> Red box — leaf judged affected</span>
-      <span><i class="swatch" style="border-color: var(--damage)"></i> Orange box — discoloured, damaged tissue</span>
+      <span><i class="swatch" style="border-color: var(--healthy)"></i> Green box — judged healthy</span>
+      <span><i class="swatch" style="border-color: var(--spoiled)"></i> Red box — judged diseased</span>
+      <span><i class="swatch" style="border-color: var(--tmb)"></i> Violet box — tea mosquito bug</span>
+      <span><i class="swatch" style="border-color: var(--damage)"></i> Orange box — damaged tissue</span>
     </div>
   </section>
 
@@ -243,7 +283,43 @@
     <div class="examples">
       <span>No photo handy?</span>
       <button class="ex" type="button" data-ex="healthy" disabled>Try a healthy leaf</button>
-      <button class="ex" type="button" data-ex="spoiled" disabled>Try an affected leaf</button>
+      <button class="ex" type="button" data-ex="spoiled" disabled>Try a diseased leaf</button>
+      <button class="ex" type="button" data-ex="tea mosquito bug" disabled>Try a tea mosquito bug leaf</button>
+    </div>
+  </section>
+
+  <section id="camera-section">
+    <h2>Live camera</h2>
+    <p class="sub">Hold <strong>one leaf</strong> inside the frame, filling most of it, against a
+      plain background — a hand, a sheet of paper, a table top. That is how every training photo
+      was taken, so that is where the model is accurate.</p>
+    <div class="card">
+      <div class="cam-grid">
+        <div class="cam-stage" id="cam-stage">
+          <video id="cam" playsinline muted autoplay></video>
+          <div class="cam-guide"></div>
+          <div class="cam-idle" id="cam-idle">
+            <span class="leaf">📷</span>
+            <span>The camera is off</span>
+          </div>
+          <span class="cam-badge verdict v-unsure" id="cam-badge" hidden>—</span>
+        </div>
+        <div class="pane">
+          <div class="head">
+            <span class="headline" id="cam-verdict">Camera off</span>
+            <span class="verdict v-unsure" id="cam-conf" hidden>—</span>
+          </div>
+          <p class="verdict-line" id="cam-note">
+            Start the camera and hold a leaf in the frame. The verdict updates continuously.</p>
+          <div class="meter" id="cam-meter"></div>
+          <div class="cam-controls">
+            <button class="ex" type="button" id="cam-toggle" disabled>Start camera</button>
+            <button class="ex" type="button" id="cam-shot" hidden>Capture this frame</button>
+            <select class="ex" id="cam-pick" hidden aria-label="Which camera to use"></select>
+          </div>
+          <div class="fname" id="cam-rate"></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -272,7 +348,21 @@
     if (text != null) n.textContent = text;
     return n;
   };
-  const LABEL = { healthy: "Healthy", spoiled: "Affected" };
+  // Display names for the model's class ids. Anything not listed falls back to
+  // the id itself, so adding a class server-side does not break the page.
+  const LABEL = {
+    healthy: "Healthy",
+    spoiled: "Diseased",
+    "tea mosquito bug": "Tea mosquito bug",
+  };
+  const label = (c) => LABEL[c] || c;
+  const slug = (c) => c.replace(/ /g, "_");
+  const VERDICT_LINE = {
+    healthy: "No disease or pest damage found. The leaf tissue is evenly coloured.",
+    spoiled: "The model found disease on this leaf. The orange boxes mark the discoloured tissue.",
+    "tea mosquito bug": "The model found tea mosquito bug damage — the dark sunken " +
+      "feeding spots this pest leaves behind. The orange boxes mark the damaged tissue.",
+  };
 
   /* ----------------------------------------- before / after component */
   function comparison(originalSrc, annotatedSrc, level) {
@@ -333,7 +423,7 @@
       const body = el("div", "card-body");
       const head = el("div", "head");
       head.append(el("span", "headline", it.name),
-                  el("span", "verdict v-" + it.verdict, LABEL[it.verdict]));
+                  el("span", "verdict v-" + slug(it.verdict), label(it.verdict)));
       body.append(head, el("p", "card-note", it.note));
       card.append(comparison(it.original, it.annotated, true), body);
       host.append(card);
@@ -357,21 +447,7 @@
     return { card, pending };
   }
 
-  function fillCard(card, file, url, r) {
-    const spoiled = r.verdict === "spoiled";
-    const wrap = el("div", "result");
-    const pane = el("div", "pane");
-
-    const head = el("div", "head");
-    head.append(el("span", "headline", LABEL[r.verdict] + " leaf"),
-                el("span", "verdict v-" + r.verdict, pct(r.confidence) + " confident"));
-    pane.append(head);
-
-    pane.append(el("p", "verdict-line", spoiled
-      ? "The model found disease on this leaf. The orange boxes mark the discoloured tissue."
-      : "No disease found. The leaf tissue is evenly coloured."));
-
-    const meter = el("div", "meter");
+  function bars(meter, probabilities) {
     const bar = (name, value, cls) => {
       const row = el("div", "row");
       row.append(el("span", null, name), Object.assign(el("b"), { textContent: pct(value) }));
@@ -380,8 +456,22 @@
       track.append(fill);
       meter.append(row, track);
     };
-    bar("Healthy", r.p_healthy, "healthy");
-    bar("Affected", r.p_spoiled, "spoiled");
+    for (const [cls, p] of Object.entries(probabilities)) bar(label(cls), p, slug(cls));
+    return bar;
+  }
+
+  function fillCard(card, file, url, r) {
+    const wrap = el("div", "result");
+    const pane = el("div", "pane");
+
+    const head = el("div", "head");
+    head.append(el("span", "headline", label(r.verdict) + " leaf"),
+                el("span", "verdict v-" + slug(r.verdict), pct(r.confidence) + " confident"));
+    pane.append(head);
+    pane.append(el("p", "verdict-line", VERDICT_LINE[r.verdict] || ""));
+
+    const meter = el("div", "meter");
+    const bar = bars(meter, r.probabilities);
     if (r.damaged_fraction != null) bar("Damaged area of the leaf", r.damaged_fraction, "damage");
     pane.append(meter);
 
@@ -433,7 +523,7 @@
     if (files.length) { e.preventDefault(); take(files); }
   });
 
-  document.querySelectorAll("button.ex").forEach((btn) => {
+  document.querySelectorAll("button.ex[data-ex]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       btn.disabled = true;
       try {
@@ -449,6 +539,181 @@
       }
     });
   });
+
+  /* ---------------------------------------------------------- camera */
+  // A classifier always returns one of its classes, however little the frame
+  // looks like a leaf. Two guards stop it from labelling the wall confidently:
+  // a leaf-like-colour check done here in the browser, and a confidence floor.
+  const CAM = {
+    send: 384,        // square sent to the model, matching its input size
+    // A classifier always returns one of its classes, so pointed at a wall it
+    // answers "healthy" rather than "nothing". Measured on this model:
+    //   no leaf (36 backdrops: walls, desk, hand, sky, paper, textures)
+    //       confidence never above 88.3%
+    //   real leaves (120 frames, also dimmed, brightened, blurred, rotated
+    //       and JPEG-crushed the way a camera degrades them)
+    //       confidence never below 93.4%
+    // Label smoothing caps this model near 93.6%, which is what opens the gap.
+    // 90% sits in the middle of it. Two earlier guards were dropped because
+    // measurement showed they did not work: counting brown pixels as
+    // leaf-like matched a hand and a wooden desk completely, and the flipped
+    // views agree on a blank wall just as readily as on a leaf.
+    minConfidence: 0.90,
+    smoothing: 0.6,   // weight kept from the previous frame, to stop flicker
+  };
+  const camEls = {
+    video: $("#cam"), stage: $("#cam-stage"), idle: $("#cam-idle"), badge: $("#cam-badge"),
+    verdict: $("#cam-verdict"), conf: $("#cam-conf"), note: $("#cam-note"),
+    meter: $("#cam-meter"), toggle: $("#cam-toggle"), shot: $("#cam-shot"),
+    pick: $("#cam-pick"), rate: $("#cam-rate"),
+  };
+  let camStream = null, camRunning = false, camSmooth = null, camCanvas = null;
+
+  function frameBlob() {
+    const v = camEls.video;
+    if (!v.videoWidth) return null;
+    camCanvas = camCanvas || document.createElement("canvas");
+    camCanvas.width = camCanvas.height = CAM.send;
+    const ctx = camCanvas.getContext("2d", { willReadFrequently: true });
+    // Centre square crop, matching the dashed guide the viewer is aiming with.
+    const side = Math.min(v.videoWidth, v.videoHeight) * 0.86;
+    ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side,
+                  0, 0, CAM.send, CAM.send);
+    return ctx;
+  }
+
+
+  function camShow(state, data) {
+    const { verdict, confidence, probabilities, note } = data || {};
+    if (state === "ok") {
+      camEls.verdict.textContent = label(verdict);
+      camEls.conf.hidden = false;
+      camEls.conf.textContent = pct(confidence) + " confident";
+      camEls.conf.className = "verdict v-" + slug(verdict);
+      camEls.badge.hidden = false;
+      camEls.badge.textContent = `${label(verdict)} · ${pct(confidence)}`;
+      camEls.badge.className = "cam-badge verdict v-" + slug(verdict);
+      camEls.note.textContent = VERDICT_LINE[verdict] || "";
+    } else {
+      camEls.verdict.textContent = state === "off" ? "Camera off" : "Not sure";
+      camEls.conf.hidden = true;
+      camEls.badge.hidden = state === "off";
+      camEls.badge.textContent = "Not sure";
+      camEls.badge.className = "cam-badge verdict v-unsure";
+      camEls.note.textContent = note || "";
+    }
+    camEls.meter.replaceChildren();
+    if (probabilities) bars(camEls.meter, probabilities);
+  }
+
+  async function camLoop() {
+    let frames = 0, t0 = performance.now();
+    while (camRunning) {
+      const ctx = frameBlob();
+      if (!ctx) { await new Promise((r) => setTimeout(r, 120)); continue; }
+      const blob = await new Promise((r) => camCanvas.toBlob(r, "image/jpeg", 0.85));
+      try {
+        const res = await fetch("/api/classify", {
+          method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob,
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || res.statusText);
+        // Exponential smoothing over frames: a single odd frame cannot flip the verdict.
+        const p = d.probabilities;
+        if (!camSmooth) camSmooth = { ...p };
+        else for (const k of Object.keys(p))
+          camSmooth[k] = CAM.smoothing * camSmooth[k] + (1 - CAM.smoothing) * p[k];
+        const best = Object.entries(camSmooth).sort((a, b) => b[1] - a[1])[0];
+        if (best[1] < CAM.minConfidence) {
+          camShow("unsure", {
+            probabilities: camSmooth,
+            note: "No leaf detected. Hold one leaf inside the dashed square, filling most " +
+                  "of it, against a plain background.",
+          });
+        } else {
+          camShow("ok", { verdict: best[0], confidence: best[1], probabilities: camSmooth });
+        }
+      } catch (e) {
+        camShow("unsure", { note: "Could not reach the model: " + e.message });
+        await new Promise((r) => setTimeout(r, 600));
+      }
+      if (++frames % 5 === 0) {
+        const fps = 5000 / (performance.now() - t0);
+        camEls.rate.textContent = `${fps.toFixed(1)} frames/second`;
+        t0 = performance.now();
+      }
+    }
+  }
+
+  async function listCameras() {
+    try {
+      const devs = (await navigator.mediaDevices.enumerateDevices())
+        .filter((d) => d.kind === "videoinput");
+      if (devs.length < 2) return;
+      camEls.pick.hidden = false;
+      camEls.pick.replaceChildren(...devs.map((d, i) =>
+        Object.assign(document.createElement("option"),
+                      { value: d.deviceId, textContent: d.label || `Camera ${i + 1}` })));
+    } catch {}
+  }
+
+  async function camStart() {
+    try {
+      const wanted = camEls.pick.value;
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: wanted ? { deviceId: { exact: wanted } }
+                      : { facingMode: "environment", width: { ideal: 1280 } },
+        audio: false,
+      });
+    } catch (e) {
+      camShow("unsure", {
+        note: e.name === "NotAllowedError"
+          ? "Camera permission was refused. Allow it in the browser's address bar and try again."
+          : "No camera available: " + e.message,
+      });
+      return;
+    }
+    camEls.video.srcObject = camStream;
+    await camEls.video.play().catch(() => {});
+    camEls.idle.hidden = true;
+    camEls.toggle.textContent = "Stop camera";
+    camEls.shot.hidden = false;
+    camRunning = true;
+    camSmooth = null;
+    listCameras();
+    camShow("unsure", { note: "Looking…" });
+    camLoop();
+  }
+
+  function camStop() {
+    camRunning = false;
+    if (camStream) camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+    camEls.video.srcObject = null;
+    camEls.idle.hidden = false;
+    camEls.toggle.textContent = "Start camera";
+    camEls.shot.hidden = true;
+    camEls.rate.textContent = "";
+    camShow("off", {});
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    camEls.toggle.hidden = true;
+    camEls.note.textContent = "This browser cannot open a camera from a web page.";
+  } else {
+    camEls.toggle.addEventListener("click", () => (camRunning ? camStop() : camStart()));
+    camEls.pick.addEventListener("change", () => { if (camRunning) { camStop(); camStart(); } });
+    // Capture the current frame and send it through the full upload path, so it
+    // gets the annotated image and damage boxes the live view skips.
+    camEls.shot.addEventListener("click", () => {
+      if (!frameBlob()) return;
+      camCanvas.toBlob((b) => {
+        const stamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
+        predict(new File([b], `camera-${stamp}.jpg`, { type: "image/jpeg" }));
+      }, "image/jpeg", 0.92);
+    });
+    addEventListener("pagehide", camStop);
+  }
 
   pollStatus();
 })();

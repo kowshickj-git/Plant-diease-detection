@@ -1,0 +1,64 @@
+
+=== fold 1/5: train 1345 (healthy 52), val 339 (healthy 21) ===
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[f1] epoch   1/30  loss 0.5409  train-acc 0.856  55.4s
+[f1] epoch   5/30  loss 0.3042  train-acc 0.993  23.0s
+[f1] epoch  10/30  loss 0.3014  train-acc 0.996  23.2s
+[f1] epoch  15/30  loss 0.2916  train-acc 1.000  23.1s
+[f1] epoch  20/30  loss 0.2931  train-acc 0.999  23.0s
+[f1] epoch  25/30  loss 0.2912  train-acc 1.000  23.2s
+[f1] epoch  30/30  loss 0.2912  train-acc 1.000  23.1s
+   raw: acc 1.000 bal 1.000  |  swapped: acc 1.000 bal 1.000  |  neutral: acc 1.000 bal 1.000  |  sharp: acc 1.000 bal 1.000
+
+=== fold 2/5: train 1341 (healthy 60), val 343 (healthy 13) ===
+[f2] epoch   1/30  loss 0.5453  train-acc 0.855  40.4s
+[f2] epoch   5/30  loss 0.3035  train-acc 0.993  22.8s
+[f2] epoch  10/30  loss 0.3067  train-acc 0.993  22.9s
+[f2] epoch  15/30  loss 0.2978  train-acc 0.996  22.7s
+[f2] epoch  20/30  loss 0.2939  train-acc 0.998  22.8s
+[f2] epoch  25/30  loss 0.2933  train-acc 0.999  22.9s
+[f2] epoch  30/30  loss 0.2912  train-acc 1.000  22.8s
+   raw: acc 1.000 bal 1.000  |  swapped: acc 1.000 bal 1.000  |  neutral: acc 1.000 bal 1.000  |  sharp: acc 1.000 bal 1.000
+
+=== fold 3/5: train 1356 (healthy 58), val 328 (healthy 15) ===
+[f3] epoch   1/30  loss 0.5771  train-acc 0.833  40.1s
+[f3] epoch   5/30  loss 0.2983  train-acc 0.996  23.0s
+[f3] epoch  10/30  loss 0.3012  train-acc 0.995  23.1s
+[f3] epoch  15/30  loss 0.2944  train-acc 0.999  23.0s
+[f3] epoch  20/30  loss 0.2924  train-acc 0.999  23.1s
+[f3] epoch  25/30  loss 0.2912  train-acc 1.000  23.0s
+[f3] epoch  30/30  loss 0.2912  train-acc 1.000  23.0s
+   raw: acc 1.000 bal 1.000  |  swapped: acc 1.000 bal 1.000  |  neutral: acc 1.000 bal 1.000  |  sharp: acc 1.000 bal 1.000
+
+=== fold 4/5: train 1336 (healthy 61), val 348 (healthy 12) ===
+[f4] epoch   1/30  loss 0.5371  train-acc 0.864  39.6s
+[f4] epoch   5/30  loss 0.3211  train-acc 0.987  22.8s
+[f4] epoch  10/30  loss 0.2992  train-acc 0.995  22.7s
+[f4] epoch  15/30  loss 0.2963  train-acc 0.998  22.8s
+[f4] epoch  20/30  loss 0.2925  train-acc 0.999  22.6s
+[f4] epoch  25/30  loss 0.2927  train-acc 0.999  22.8s
+[f4] epoch  30/30  loss 0.2912  train-acc 1.000  22.8s
+   raw: acc 1.000 bal 1.000  |  swapped: acc 1.000 bal 1.000  |  neutral: acc 1.000 bal 1.000  |  sharp: acc 1.000 bal 1.000
+
+=== fold 5/5: train 1358 (healthy 61), val 326 (healthy 12) ===
+[f5] epoch   1/30  loss 0.5565  train-acc 0.843  40.0s
+[f5] epoch   5/30  loss 0.3019  train-acc 0.996  23.0s
+[f5] epoch  10/30  loss 0.2983  train-acc 0.998  23.2s
+[f5] epoch  15/30  loss 0.2951  train-acc 0.999  23.2s
+[f5] epoch  20/30  loss 0.2913  train-acc 1.000  23.1s
+[f5] epoch  25/30  loss 0.2914  train-acc 1.000  23.1s
+[f5] epoch  30/30  loss 0.2913  train-acc 1.000  23.0s
+   raw: acc 1.000 bal 1.000  |  swapped: acc 1.000 bal 1.000  |  neutral: acc 1.000 bal 1.000  |  sharp: acc 1.000 bal 1.000
+
+=== out-of-fold results (1684 images, 1369 distinct leaves) ===
+raw      acc 1.0000  bal-acc 1.0000  auc 1.0000  logloss 0.0664  healthy-recall 1.000  spoiled-recall 1.000  tea-recall 1.000
+         confusion [true][pred] [[73, 0, 0], [0, 226, 0], [0, 0, 1385]]
+swapped  acc 1.0000  bal-acc 1.0000  auc 1.0000  logloss 0.0667  healthy-recall 1.000  spoiled-recall 1.000  tea-recall 1.000
+         confusion [true][pred] [[73, 0, 0], [0, 226, 0], [0, 0, 1385]]
+neutral  acc 1.0000  bal-acc 1.0000  auc 1.0000  logloss 0.0667  healthy-recall 1.000  spoiled-recall 1.000  tea-recall 1.000
+         confusion [true][pred] [[73, 0, 0], [0, 226, 0], [0, 0, 1385]]
+sharp    acc 1.0000  bal-acc 1.0000  auc 1.0000  logloss 0.0668  healthy-recall 1.000  spoiled-recall 1.000  tea-recall 1.000
+         confusion [true][pred] [[73, 0, 0], [0, 226, 0], [0, 0, 1385]]
+baseline 'blue border = healthy' on raw     : acc 0.1776  bal-acc 0.6667
+baseline 'blue border = healthy' on swapped : acc 0.0000  bal-acc 0.0000
+saved D:\PROJECT\tea sickness dataset\runs\convnext_tiny.in12k_ft_in1k_384\cv_metrics.json  (64.1 min)

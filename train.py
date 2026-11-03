@@ -1,4 +1,4 @@
-"""Train a healthy-vs-spoiled tea leaf classifier.
+"""Train a three-class tea leaf classifier: healthy / spoiled / tea mosquito bug.
 
     python train.py cv    --arch convnext_tiny.in12k_ft_in1k_384   # 5-fold grouped CV
     python train.py final --arch convnext_tiny.in12k_ft_in1k_384   # train on all data
@@ -31,7 +31,16 @@ from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from common import (BLUE_PAPER, CLASSES, ROOT, WHITE_PAPER, _smooth_noise, build_model,
                     composite, photo_to_input, random_background, seed_everything, to_tensor)
 
-EVAL_MODES = ["raw", "swapped", "neutral"]
+# raw     - the original photo, which still carries both of this dataset's
+#           shortcuts (paper colour, and source resolution). Optimistic.
+# swapped - the leaf on the other class's paper colour.
+# neutral - the leaf on plain grey.
+# sharp   - plain grey, and the leaf left at full detail instead of being
+#           resampled down to the common resolution. This is the camera case:
+#           if the model were really keying on "pest images are blurry", the
+#           pest class would fall apart here while the others hold.
+EVAL_MODES = ["raw", "swapped", "neutral", "sharp"]
+SHARP_RES = 4000  # larger than any cut-out, so nothing is resampled away
 
 
 def load_rows():
@@ -80,19 +89,25 @@ class EvalSet(Dataset):
                 bg = paper(WHITE_PAPER if r["label"] == 0 else BLUE_PAPER, self.size, rng)
             else:
                 bg = np.full((self.size, self.size, 3), 128, np.float32)
-            img = composite(Image.open(ROOT / r["path"]), bg, rng, augment=False, leaf_frac=0.8)
+            img = composite(Image.open(ROOT / r["path"]), bg, rng, augment=False, leaf_frac=0.8,
+                            res=SHARP_RES if self.mode == "sharp" else None)
         return to_tensor(img), r["label"]
 
 
 def balanced_sampler(rows):
-    """Balance the two classes, and within a class weight each photo by
-    1 / (photos of the same leaf) so a leaf shot 11 times is not seen 11x as often."""
+    """Balance the classes, and within a class weight each photo by
+    1 / (photos of the same leaf) so a leaf shot 11 times is not seen 11x as often.
+
+    This matters more with three classes than it did with two: there are ~1,500
+    tea mosquito bug leaves against 74 healthy ones, so without balancing the
+    healthy class would barely be seen."""
     from collections import Counter
     gsize = Counter(r["group"] for r in rows)
     w = np.array([1.0 / gsize[r["group"]] for r in rows])
-    for lab in (0, 1):
+    for lab in range(len(CLASSES)):
         idx = [i for i, r in enumerate(rows) if r["label"] == lab]
-        w[idx] /= w[idx].sum()
+        if idx:
+            w[idx] /= w[idx].sum()
     return WeightedRandomSampler(torch.as_tensor(w, dtype=torch.double), len(rows), replacement=True)
 
 
@@ -103,6 +118,7 @@ def loader(ds, bs, sampler=None, workers=6):
 
 @torch.no_grad()
 def predict(model, dl, tta=True):
+    """Return the full (n, n_classes) probability matrix and the true labels."""
     model.eval()
     probs, labels = [], []
     for x, y in dl:
@@ -110,24 +126,32 @@ def predict(model, dl, tta=True):
         views = [x, x.flip(3), x.flip(2), x.flip(2).flip(3)] if tta else [x]
         with torch.autocast("cuda", dtype=torch.bfloat16):
             p = torch.stack([F.softmax(model(v).float(), 1) for v in views]).mean(0)
-        probs.append(p[:, 1].cpu())
+        probs.append(p.cpu())
         labels.append(y)
     return torch.cat(probs).numpy(), torch.cat(labels).numpy()
 
 
-def metrics(p_spoiled, y, thr=0.5):
-    pred = (p_spoiled >= thr).astype(int)
-    cm = confusion_matrix(y, pred, labels=[0, 1])
-    return {
+def metrics(prob, y):
+    """Multi-class metrics. prob is (n, n_classes); class order follows CLASSES."""
+    k = len(CLASSES)
+    pred = prob.argmax(1)
+    cm = confusion_matrix(y, pred, labels=list(range(k)))
+    out = {
         "accuracy": float((pred == y).mean()),
         "balanced_accuracy": float(balanced_accuracy_score(y, pred)),
-        "healthy_recall": float(cm[0, 0] / max(cm[0].sum(), 1)),
-        "spoiled_recall": float(cm[1, 1] / max(cm[1].sum(), 1)),
-        "auc": float(roc_auc_score(y, p_spoiled)) if len(set(y)) == 2 else float("nan"),
-        "log_loss": float(-np.mean(np.log(np.clip(np.where(y == 1, p_spoiled, 1 - p_spoiled), 1e-6, 1)))),
+        "log_loss": float(-np.mean(np.log(np.clip(prob[np.arange(len(y)), y], 1e-6, 1)))),
         "confusion_matrix[true][pred]": cm.tolist(),
         "n": int(len(y)),
     }
+    for i, name in enumerate(CLASSES):
+        out[f"{name.replace(' ', '_')}_recall"] = float(cm[i, i] / max(cm[i].sum(), 1))
+    # One-vs-rest AUC, macro averaged; undefined unless every class is present.
+    try:
+        out["auc"] = float(roc_auc_score(y, prob, multi_class="ovr", average="macro",
+                                         labels=list(range(k))))
+    except ValueError:
+        out["auc"] = float("nan")
+    return out
 
 
 def train_one(rows, args, log_prefix=""):
@@ -168,19 +192,25 @@ def train_one(rows, args, log_prefix=""):
 
 
 def background_rule_baseline(rows, size=384):
-    """The shortcut, as a 'model': call a photo healthy if its border is blue."""
+    """The shortcut, as a 'model': call a photo healthy if its border is blue.
+
+    It scores well on the raw photos and collapses once the backgrounds are
+    swapped, which is the point: it shows how much of a "good" score on this
+    dataset can come from the paper colour alone. It never predicts tea
+    mosquito bug, whose leaves were shot on the same white paper as the
+    spoiled ones."""
     out = {}
+    y = np.array([r["label"] for r in rows])
     for mode in ("raw", "swapped"):
         ds = EvalSet(rows, size, mode)
-        p = []
+        prob = np.zeros((len(rows), len(CLASSES)))
         for i in range(len(ds)):
             x, _ = ds[i]
             a = x.numpy().transpose(1, 2, 0) * np.array([0.229, 0.224, 0.225]) + np.array([0.485, 0.456, 0.406])
             ring = np.concatenate([a[:8].reshape(-1, 3), a[-8:].reshape(-1, 3)])
             med = np.median(ring, 0)
-            p.append(0.0 if med[2] - med[0] > 0.1 else 1.0)
-        y = np.array([r["label"] for r in rows])
-        out[mode] = metrics(np.array(p), y)
+            prob[i, 0 if med[2] - med[0] > 0.1 else 1] = 1.0
+        out[mode] = metrics(prob, y)
     return out
 
 
@@ -190,7 +220,7 @@ def run_cv(args):
     groups = np.array([r["group"] for r in rows])
     out_dir = ROOT / "runs" / args.arch
     out_dir.mkdir(parents=True, exist_ok=True)
-    oof = {m: np.full(len(rows), np.nan) for m in EVAL_MODES}
+    oof = {m: np.full((len(rows), len(CLASSES)), np.nan) for m in EVAL_MODES}
     fold_of = np.full(len(rows), -1)
     sgkf = StratifiedGroupKFold(n_splits=args.folds, shuffle=True, random_state=args.seed)
     t_start = time.time()
@@ -226,15 +256,19 @@ def run_cv(args):
     (out_dir / "cv_metrics.json").write_text(json.dumps(summary, indent=2))
     with open(out_dir / "oof_predictions.csv", "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["source", "subclass", "label", "fold"] + [f"p_spoiled_{m}" for m in EVAL_MODES])
+        cols = [f"p_{c.replace(' ', '_')}_{m}" for m in EVAL_MODES for c in CLASSES]
+        w.writerow(["source", "subclass", "label", "fold"] + cols)
         for i, r in enumerate(rows):
-            w.writerow([r["source"], r["subclass"], r["label"], fold_of[i]] + [f"{oof[m][i]:.4f}" for m in EVAL_MODES])
+            probs = [f"{oof[m][i][c]:.4f}" for m in EVAL_MODES for c in range(len(CLASSES))]
+            w.writerow([r["source"], r["subclass"], r["label"], fold_of[i]] + probs)
     print(f"\n=== out-of-fold results ({int(done.sum())} images, {len(set(groups[done]))} distinct leaves) ===")
     for m in EVAL_MODES:
         s = summary["out_of_fold"][m]
-        print(f"{m:8s} acc {s['accuracy']:.4f}  bal-acc {s['balanced_accuracy']:.4f}  auc {s['auc']:.4f}  logloss {s['log_loss']:.4f}  "
-              f"healthy-recall {s['healthy_recall']:.3f}  spoiled-recall {s['spoiled_recall']:.3f}  "
-              f"cm {s['confusion_matrix[true][pred]']}")
+        recalls = "  ".join(f"{c.split()[0]}-recall {s[c.replace(' ', '_') + '_recall']:.3f}"
+                            for c in CLASSES)
+        print(f"{m:8s} acc {s['accuracy']:.4f}  bal-acc {s['balanced_accuracy']:.4f}  "
+              f"auc {s['auc']:.4f}  logloss {s['log_loss']:.4f}  {recalls}")
+        print(f"         confusion [true][pred] {s['confusion_matrix[true][pred]']}")
     for m, s in summary["background_rule_baseline"].items():
         print(f"baseline 'blue border = healthy' on {m:8s}: acc {s['accuracy']:.4f}  bal-acc {s['balanced_accuracy']:.4f}")
     print(f"saved {out_dir / 'cv_metrics.json'}  ({summary['minutes']} min)")

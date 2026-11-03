@@ -22,7 +22,8 @@ IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
 def load(model_path):
     ckpt = torch.load(model_path, map_location="cpu", weights_only=False)
-    model = build_model(ckpt["arch"], pretrained=False)
+    # Build with the checkpoint's own class count so older models still load.
+    model = build_model(ckpt["arch"], pretrained=False, num_classes=len(ckpt["classes"]))
     model.load_state_dict(ckpt["state_dict"])
     device = "cuda" if torch.cuda.is_available() else "cpu"
     return model.to(device).eval(), ckpt["size"], ckpt["classes"], device
@@ -59,9 +60,10 @@ def main():
     for f in files:
         prob = classify(model, size, device, f)
         k = int(prob.argmax())
-        rows.append({"file": str(f), "prediction": classes[k], "confidence": f"{prob[k]:.4f}",
-                     "p_healthy": f"{prob[0]:.4f}", "p_spoiled": f"{prob[1]:.4f}"})
-        print(f"{classes[k]:8s} {prob[k]:6.1%}  {f}")
+        row = {"file": str(f), "prediction": classes[k], "confidence": f"{prob[k]:.4f}"}
+        row.update({f"p_{c.replace(' ', '_')}": f"{prob[i]:.4f}" for i, c in enumerate(classes)})
+        rows.append(row)
+        print(f"{classes[k]:18s} {prob[k]:6.1%}  {f}")
     if args.csv:
         with open(args.csv, "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=list(rows[0]))

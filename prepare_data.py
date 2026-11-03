@@ -11,6 +11,7 @@ Output: cache/<subclass>/<name>.png  RGBA crop around the leaf, alpha = mask
         cache/index.csv              one row per image
 """
 import csv
+import re
 from pathlib import Path
 
 import cv2
@@ -21,10 +22,30 @@ from scipy import ndimage
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "cache"
 WORK_SIZE = 640  # long side used for segmentation and caching
-# Original subclasses -> binary label (0 = healthy, 1 = spoiled)
-SUBCLASSES = {"healthy": 0, "algal leaf": 1, "brown blight": 1}
+# Subclass folder -> label (0 = healthy, 1 = spoiled, 2 = tea mosquito bug)
+SUBCLASSES = {"healthy": 0, "algal leaf": 1, "brown blight": 1, "Tea_Mosquito_Bug": 2}
 # Not a tea-leaf sample: a photo of grass and soil with a small weed.
 EXCLUDE = {"healthy/UNADJUSTEDNONRAW_thumb_23c.jpg"}
+
+# Tea_Mosquito_Bug holds 13,500 files, but they are 1,500 photographed leaves
+# written out 9 times each with a different rotation, flip and colour shift:
+# file n and file n+1500 are the same leaf. Verified by eye and by the fact
+# that the index gaps between near-duplicate files are all multiples of 1500.
+#
+# Only the first copy of each leaf is used. Keeping all nine would put copies
+# of one leaf in both the training and validation folds, which would report
+# memorisation as accuracy, and training re-augments anyway (composite()
+# already applies its own rotation, flip, scale and colour jitter), so the
+# pre-baked copies add no information - only 9x the training time.
+TMB_PERIOD = 1500
+
+
+def tmb_leaf_id(name: str) -> int:
+    """Index of the photographed leaf behind an augmented Tea_Mosquito_Bug file."""
+    return (int(re.search(r"(\d+)", name).group(1)) - 1) % TMB_PERIOD
+# Segmentation is built for one leaf on plain paper. On the few images where it
+# fails it returns almost everything or almost nothing; drop those.
+MASK_FRAC_OK = (0.01, 0.60)
 
 
 def leaf_mask(rgb: np.ndarray, whole_leaf: bool) -> np.ndarray:
@@ -115,13 +136,37 @@ def _strip_blue_rim(rgb: np.ndarray, fg: np.ndarray) -> np.ndarray:
     return ndimage.binary_opening(fg, iterations=1)
 
 
+def upright(rgba: Image.Image) -> Image.Image:
+    """Rotate a cut-out so the leaf's long axis is vertical.
+
+    The Tea_Mosquito_Bug images are rotated copies of the same photographed
+    leaf. Embedding them as they are leaves the copies far apart, so complete
+    linkage never groups them and a leaf leaks across folds. Cancelling the
+    rotation first puts the copies back on top of each other.
+    """
+    a = np.asarray(rgba.getchannel("A"), np.uint8) > 127
+    ys, xs = np.nonzero(a)
+    if len(ys) < 50:
+        return rgba
+    cov = np.cov(np.stack([xs - xs.mean(), ys - ys.mean()]).astype(np.float64))
+    w, v = np.linalg.eigh(cov)
+    major = v[:, int(np.argmax(w))]
+    ang = np.degrees(np.arctan2(major[1], major[0])) - 90.0
+    return rgba.rotate(ang, resample=Image.BICUBIC, expand=True)
+
+
 def group_near_duplicates(rows, threshold=0.93):
     """Give photos of the same physical leaf the same group id.
 
-    Several leaves were photographed 2-10 times. If copies land in both the
-    training and validation folds, cross-validation measures memorisation.
-    Leaves are embedded with DINOv2 on a neutral background and clustered with
-    complete linkage (no chaining): cosine similarity >= threshold -> same group.
+    Several of the original leaves were photographed 2-10 times, and every
+    Tea_Mosquito_Bug leaf appears ~17 times under different rotations and
+    colour jitter. If copies land in both the training and validation folds,
+    cross-validation measures memorisation rather than accuracy.
+
+    Leaves are embedded with DINOv2 on a neutral background, turned upright
+    first so rotated copies match, and clustered with complete linkage (which,
+    unlike single linkage, cannot chain unrelated leaves into one blob):
+    cosine similarity >= threshold -> same group.
     """
     from common import composite, to_tensor  # sets HF cache env vars first
     import timm
@@ -132,14 +177,32 @@ def group_near_duplicates(rows, threshold=0.93):
                               num_classes=0, img_size=336).cuda().eval()
     grey = np.full((336, 336, 3), 128, np.float32)
     rng = np.random.default_rng(0)
-    feats = []
-    with torch.no_grad():
-        for r in rows:
-            im = composite(Image.open(ROOT / r["path"]), grey, rng, augment=False, leaf_frac=0.9)
-            x = torch.stack([to_tensor(im), to_tensor(im.transpose(Image.FLIP_LEFT_RIGHT))]).cuda()
-            f = torch.nn.functional.normalize(model(x), dim=1).mean(0)
-            feats.append(torch.nn.functional.normalize(f, dim=0).cpu().numpy())
-    feats = np.stack(feats).astype(np.float64)
+    feats, batch = [], []
+
+    def flush():
+        if not batch:
+            return
+        x = torch.stack(batch).cuda()
+        with torch.no_grad():
+            f = torch.nn.functional.normalize(model(x), dim=1)
+        # Four views per leaf (upright + 180 degrees, each mirrored) average out
+        # the sign ambiguity of the long axis and any left/right flip.
+        f = torch.nn.functional.normalize(f.view(-1, 4, f.shape[1]).mean(1), dim=1)
+        feats.append(f.cpu().numpy())
+        batch.clear()
+
+    for n, r in enumerate(rows):
+        leaf = upright(Image.open(ROOT / r["path"]))
+        for rot in (leaf, leaf.transpose(Image.ROTATE_180)):
+            im = composite(rot, grey, rng, augment=False, leaf_frac=0.9)
+            batch.append(to_tensor(im))
+            batch.append(to_tensor(im.transpose(Image.FLIP_LEFT_RIGHT)))
+        if len(batch) >= 64:
+            flush()
+        if n and n % 500 == 0:
+            print(f"  embedding for grouping: {n}/{len(rows)}", flush=True)
+    flush()
+    feats = np.concatenate(feats).astype(np.float64)
     groups = fcluster(linkage(feats, method="complete", metric="cosine"),
                       t=1 - threshold, criterion="distance")
     # Groups never mix binary labels in practice; key by label anyway so a
@@ -150,11 +213,24 @@ def group_near_duplicates(rows, threshold=0.93):
 
 
 def main():
-    rows = []
+    rows, dropped = [], []
     for sub, label in SUBCLASSES.items():
         out_dir = CACHE / sub
         out_dir.mkdir(parents=True, exist_ok=True)
-        for f in sorted((ROOT / sub).glob("*.jpg")):
+        files = sorted((ROOT / sub).glob("*.jpg"))
+        if sub == "Tea_Mosquito_Bug":
+            seen, keep = set(), []
+            for f in sorted(files, key=lambda p: int(re.search(r"(\d+)", p.name).group(1))):
+                leaf = tmb_leaf_id(f.name)
+                if leaf not in seen:
+                    seen.add(leaf)
+                    keep.append(f)
+            print(f"{sub}: {len(files)} files are {len(keep)} distinct leaves "
+                  f"augmented {len(files) // max(len(keep), 1)}x; keeping one image per leaf")
+            files = keep
+        for n, f in enumerate(files):
+            if n and n % 250 == 0:
+                print(f"  {sub}: {n}/{len(files)}", flush=True)
             rel = f"{sub}/{f.name}"
             if rel in EXCLUDE:
                 continue
@@ -162,6 +238,10 @@ def main():
             im.thumbnail((WORK_SIZE, WORK_SIZE), Image.BICUBIC)
             rgb = np.ascontiguousarray(np.asarray(im))
             m = leaf_mask(rgb, whole_leaf=(label == 0))
+            frac = float(m.mean())
+            if not (MASK_FRAC_OK[0] < frac < MASK_FRAC_OK[1]):
+                dropped.append((rel, round(frac, 3)))
+                continue
             ys, xs = np.nonzero(m)
             # Crop to the leaf with a small margin: the original frame (and its
             # class-dependent aspect ratio) is thrown away.
@@ -182,13 +262,18 @@ def main():
     fr = np.array([r["mask_frac"] for r in rows])
     print(f"cached {len(rows)} images (excluded {len(EXCLUDE)}); leaf area fraction "
           f"min={fr.min():.3f} median={np.median(fr):.3f} max={fr.max():.3f}")
+    if dropped:
+        print(f"dropped {len(dropped)} images where segmentation failed "
+              f"(leaf area outside {MASK_FRAC_OK}), e.g. {dropped[:3]}")
     from collections import Counter
     sizes = Counter(r["group"] for r in rows)
     print(f"{len(sizes)} distinct-leaf groups; largest group sizes: "
           f"{sorted(sizes.values(), reverse=True)[:10]}")
-    for lab in (0, 1):
+    for lab, name in enumerate(["healthy", "spoiled", "tea mosquito bug"]):
         g = {r["group"] for r in rows if r["label"] == lab}
-        print(f"  label {lab}: {sum(r['label'] == lab for r in rows)} photos, {len(g)} groups")
+        n = sum(r["label"] == lab for r in rows)
+        if n:
+            print(f"  label {lab} ({name}): {n} photos, {len(g)} groups")
 
 
 if __name__ == "__main__":
