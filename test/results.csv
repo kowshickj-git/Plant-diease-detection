@@ -1,46 +1,47 @@
-image,prediction,confidence,p_healthy,p_spoiled,p_tea_mosquito_bug,damaged_fraction,annotated
-healthy/UNADJUSTEDNONRAW_thumb_217.jpg,healthy,0.9358,0.9358,0.0320,0.0322,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_217.jpg
-healthy/UNADJUSTEDNONRAW_thumb_24e.jpg,healthy,0.9348,0.9348,0.0324,0.0327,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_24e.jpg
-healthy/UNADJUSTEDNONRAW_thumb_20e.jpg,healthy,0.9353,0.9353,0.0323,0.0324,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_20e.jpg
-healthy/UNADJUSTEDNONRAW_thumb_226.jpg,healthy,0.9353,0.9353,0.0324,0.0324,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_226.jpg
-healthy/UNADJUSTEDNONRAW_thumb_215.jpg,healthy,0.9352,0.9352,0.0322,0.0326,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_215.jpg
-healthy/UNADJUSTEDNONRAW_thumb_245.jpg,healthy,0.9356,0.9356,0.0320,0.0324,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_245.jpg
-healthy/UNADJUSTEDNONRAW_thumb_23f.jpg,healthy,0.9364,0.9364,0.0317,0.0319,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_23f.jpg
-healthy/UNADJUSTEDNONRAW_thumb_242.jpg,healthy,0.9353,0.9353,0.0322,0.0325,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_242.jpg
-healthy/UNADJUSTEDNONRAW_thumb_236.jpg,healthy,0.9354,0.9354,0.0321,0.0325,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_236.jpg
-healthy/UNADJUSTEDNONRAW_thumb_220.jpg,healthy,0.9360,0.9360,0.0320,0.0320,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_220.jpg
-healthy/UNADJUSTEDNONRAW_thumb_212.jpg,healthy,0.9354,0.9354,0.0321,0.0324,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_212.jpg
-healthy/UNADJUSTEDNONRAW_thumb_225.jpg,healthy,0.9356,0.9356,0.0320,0.0324,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_225.jpg
-brown blight/UNADJUSTEDNONRAW_thumb_105.jpg,spoiled,0.9356,0.0319,0.9356,0.0325,0.199,test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_105.jpg
-brown blight/UNADJUSTEDNONRAW_thumb_16c.jpg,spoiled,0.9356,0.0318,0.9356,0.0325,0.190,test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_16c.jpg
-brown blight/UNADJUSTEDNONRAW_thumb_133.jpg,spoiled,0.9356,0.0318,0.9356,0.0326,0.022,test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_133.jpg
-brown blight/UNADJUSTEDNONRAW_thumb_139.jpg,spoiled,0.9351,0.0324,0.9351,0.0325,0.152,test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_139.jpg
-brown blight/UNADJUSTEDNONRAW_thumb_14f.jpg,spoiled,0.9359,0.0317,0.9359,0.0325,0.110,test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_14f.jpg
-brown blight/UNADJUSTEDNONRAW_thumb_163.jpg,spoiled,0.9359,0.0318,0.9359,0.0322,0.025,test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_163.jpg
-brown blight/UNADJUSTEDNONRAW_thumb_164.jpg,spoiled,0.9349,0.0324,0.9349,0.0327,0.197,test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_164.jpg
-brown blight/UNADJUSTEDNONRAW_thumb_102.jpg,spoiled,0.9349,0.0324,0.9349,0.0327,0.177,test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_102.jpg
-algal leaf/UNADJUSTEDNONRAW_thumb_63.jpg,spoiled,0.9349,0.0326,0.9349,0.0326,0.313,test/spoiled/algal_leaf__UNADJUSTEDNONRAW_thumb_63.jpg
-algal leaf/UNADJUSTEDNONRAW_thumb_45.jpg,spoiled,0.9347,0.0325,0.9347,0.0329,0.371,test/spoiled/algal_leaf__UNADJUSTEDNONRAW_thumb_45.jpg
-algal leaf/UNADJUSTEDNONRAW_thumb_3.jpg,spoiled,0.9355,0.0316,0.9355,0.0329,0.007,test/spoiled/algal_leaf__UNADJUSTEDNONRAW_thumb_3.jpg
-algal leaf/UNADJUSTEDNONRAW_thumb_66.jpg,spoiled,0.9351,0.0323,0.9351,0.0326,0.554,test/spoiled/algal_leaf__UNADJUSTEDNONRAW_thumb_66.jpg
-algal leaf/UNADJUSTEDNONRAW_thumb_7.jpg,spoiled,0.9348,0.0321,0.9348,0.0331,0.022,test/spoiled/algal_leaf__UNADJUSTEDNONRAW_thumb_7.jpg
-algal leaf/UNADJUSTEDNONRAW_thumb_2b.jpg,spoiled,0.9350,0.0323,0.9350,0.0327,0.088,test/spoiled/algal_leaf__UNADJUSTEDNONRAW_thumb_2b.jpg
-algal leaf/UNADJUSTEDNONRAW_thumb_56.jpg,spoiled,0.9352,0.0323,0.9352,0.0325,0.185,test/spoiled/algal_leaf__UNADJUSTEDNONRAW_thumb_56.jpg
-algal leaf/UNADJUSTEDNONRAW_thumb_1c.jpg,spoiled,0.9364,0.0315,0.9364,0.0321,0.206,test/spoiled/algal_leaf__UNADJUSTEDNONRAW_thumb_1c.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug651.jpg,tea mosquito bug,0.9360,0.0320,0.0320,0.9360,0.005,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug651.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug63.jpg,tea mosquito bug,0.9351,0.0322,0.0327,0.9351,0.023,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug63.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug46.jpg,tea mosquito bug,0.9348,0.0325,0.0328,0.9348,0.001,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug46.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug53.jpg,tea mosquito bug,0.9352,0.0323,0.0325,0.9352,0.014,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug53.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug1331.jpg,tea mosquito bug,0.9349,0.0322,0.0328,0.9349,0.008,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1331.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug1109.jpg,tea mosquito bug,0.9368,0.0314,0.0319,0.9368,0.503,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1109.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug19.jpg,tea mosquito bug,0.9362,0.0317,0.0322,0.9362,0.014,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug19.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug781.jpg,tea mosquito bug,0.9355,0.0320,0.0325,0.9355,0.124,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug781.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug1406.jpg,tea mosquito bug,0.9349,0.0325,0.0327,0.9349,0.028,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1406.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug444.jpg,tea mosquito bug,0.9356,0.0317,0.0327,0.9356,0.783,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug444.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug865.jpg,tea mosquito bug,0.9362,0.0317,0.0321,0.9362,0.136,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug865.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug1487.jpg,tea mosquito bug,0.9351,0.0323,0.0327,0.9351,0.004,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1487.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug60.jpg,tea mosquito bug,0.9350,0.0321,0.0329,0.9350,0.227,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug60.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug1081.jpg,tea mosquito bug,0.9366,0.0314,0.0320,0.9366,0.378,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1081.jpg
-healthy/UNADJUSTEDNONRAW_thumb_247.jpg,healthy,0.9359,0.9359,0.0320,0.0321,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_247.jpg
-brown blight/UNADJUSTEDNONRAW_thumb_15c.jpg,spoiled,0.9357,0.0318,0.9357,0.0325,0.414,test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_15c.jpg
-Tea_Mosquito_Bug/Tea_Mosquito_Bug12.jpg,tea mosquito bug,0.9354,0.0319,0.0327,0.9354,0.063,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug12.jpg
+image,prediction,confidence,p_healthy,p_algal_leaf,p_brown_blight,p_tea_mosquito_bug,damaged_fraction,annotated
+healthy/UNADJUSTEDNONRAW_thumb_217.jpg,healthy,0.9294,0.9294,0.0234,0.0232,0.0239,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_217.jpg
+healthy/UNADJUSTEDNONRAW_thumb_24e.jpg,healthy,0.9276,0.9276,0.0242,0.0238,0.0244,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_24e.jpg
+healthy/UNADJUSTEDNONRAW_thumb_20e.jpg,healthy,0.9289,0.9289,0.0238,0.0235,0.0238,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_20e.jpg
+healthy/UNADJUSTEDNONRAW_thumb_226.jpg,healthy,0.9285,0.9285,0.0240,0.0235,0.0240,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_226.jpg
+healthy/UNADJUSTEDNONRAW_thumb_215.jpg,healthy,0.9284,0.9284,0.0239,0.0239,0.0238,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_215.jpg
+healthy/UNADJUSTEDNONRAW_thumb_245.jpg,healthy,0.9292,0.9292,0.0236,0.0233,0.0239,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_245.jpg
+healthy/UNADJUSTEDNONRAW_thumb_23f.jpg,healthy,0.9305,0.9305,0.0231,0.0229,0.0235,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_23f.jpg
+healthy/UNADJUSTEDNONRAW_thumb_242.jpg,healthy,0.9276,0.9276,0.0241,0.0239,0.0244,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_242.jpg
+healthy/UNADJUSTEDNONRAW_thumb_236.jpg,healthy,0.9284,0.9284,0.0239,0.0237,0.0240,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_236.jpg
+healthy/UNADJUSTEDNONRAW_thumb_220.jpg,healthy,0.9284,0.9284,0.0237,0.0238,0.0240,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_220.jpg
+healthy/UNADJUSTEDNONRAW_thumb_212.jpg,healthy,0.9282,0.9282,0.0239,0.0238,0.0240,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_212.jpg
+healthy/UNADJUSTEDNONRAW_thumb_225.jpg,healthy,0.9289,0.9289,0.0237,0.0235,0.0239,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_225.jpg
+brown blight/UNADJUSTEDNONRAW_thumb_105.jpg,brown blight,0.9275,0.0239,0.0243,0.9275,0.0244,0.199,test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_105.jpg
+brown blight/UNADJUSTEDNONRAW_thumb_16c.jpg,brown blight,0.9272,0.0238,0.0245,0.9272,0.0245,0.190,test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_16c.jpg
+brown blight/UNADJUSTEDNONRAW_thumb_133.jpg,brown blight,0.9273,0.0239,0.0242,0.9273,0.0247,0.022,test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_133.jpg
+brown blight/UNADJUSTEDNONRAW_thumb_139.jpg,brown blight,0.9273,0.0242,0.0240,0.9273,0.0245,0.152,test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_139.jpg
+brown blight/UNADJUSTEDNONRAW_thumb_14f.jpg,brown blight,0.9271,0.0242,0.0243,0.9271,0.0243,0.110,test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_14f.jpg
+brown blight/UNADJUSTEDNONRAW_thumb_163.jpg,brown blight,0.9276,0.0238,0.0244,0.9276,0.0242,0.025,test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_163.jpg
+brown blight/UNADJUSTEDNONRAW_thumb_164.jpg,brown blight,0.9273,0.0240,0.0242,0.9273,0.0246,0.197,test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_164.jpg
+brown blight/UNADJUSTEDNONRAW_thumb_102.jpg,brown blight,0.9277,0.0241,0.0238,0.9277,0.0245,0.177,test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_102.jpg
+algal leaf/UNADJUSTEDNONRAW_thumb_63.jpg,algal leaf,0.9263,0.0245,0.9263,0.0249,0.0244,0.313,test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_63.jpg
+algal leaf/UNADJUSTEDNONRAW_thumb_45.jpg,algal leaf,0.9278,0.0241,0.9278,0.0246,0.0235,0.371,test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_45.jpg
+algal leaf/UNADJUSTEDNONRAW_thumb_3.jpg,algal leaf,0.9293,0.0237,0.9293,0.0236,0.0234,0.007,test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_3.jpg
+algal leaf/UNADJUSTEDNONRAW_thumb_66.jpg,algal leaf,0.9291,0.0237,0.9291,0.0239,0.0233,0.554,test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_66.jpg
+algal leaf/UNADJUSTEDNONRAW_thumb_7.jpg,algal leaf,0.9287,0.0241,0.9287,0.0237,0.0235,0.022,test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_7.jpg
+algal leaf/UNADJUSTEDNONRAW_thumb_2b.jpg,algal leaf,0.9279,0.0241,0.9279,0.0243,0.0236,0.088,test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_2b.jpg
+algal leaf/UNADJUSTEDNONRAW_thumb_56.jpg,algal leaf,0.9276,0.0242,0.9276,0.0242,0.0239,0.185,test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_56.jpg
+algal leaf/UNADJUSTEDNONRAW_thumb_1c.jpg,algal leaf,0.9287,0.0237,0.9287,0.0244,0.0232,0.206,test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_1c.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug651.jpg,tea mosquito bug,0.9274,0.0245,0.0237,0.0244,0.9274,0.005,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug651.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug63.jpg,tea mosquito bug,0.9282,0.0240,0.0239,0.0239,0.9282,0.023,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug63.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug46.jpg,tea mosquito bug,0.9287,0.0241,0.0235,0.0237,0.9287,0.001,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug46.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug53.jpg,tea mosquito bug,0.9283,0.0240,0.0238,0.0239,0.9283,0.014,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug53.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug1331.jpg,tea mosquito bug,0.9279,0.0243,0.0237,0.0241,0.9279,0.008,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1331.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug1109.jpg,tea mosquito bug,0.9281,0.0241,0.0234,0.0244,0.9281,0.503,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1109.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug19.jpg,tea mosquito bug,0.9282,0.0241,0.0237,0.0240,0.9282,0.014,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug19.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug781.jpg,tea mosquito bug,0.9275,0.0243,0.0240,0.0242,0.9275,0.124,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug781.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug1406.jpg,tea mosquito bug,0.9279,0.0242,0.0237,0.0242,0.9279,0.028,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1406.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug444.jpg,tea mosquito bug,0.9286,0.0238,0.0235,0.0241,0.9286,0.783,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug444.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug865.jpg,tea mosquito bug,0.9283,0.0240,0.0235,0.0241,0.9283,0.136,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug865.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug1487.jpg,tea mosquito bug,0.9281,0.0242,0.0237,0.0240,0.9281,0.004,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1487.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug60.jpg,tea mosquito bug,0.9276,0.0241,0.0239,0.0243,0.9276,0.227,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug60.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug1081.jpg,tea mosquito bug,0.9284,0.0240,0.0236,0.0241,0.9284,0.378,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug1081.jpg
+healthy/UNADJUSTEDNONRAW_thumb_247.jpg,healthy,0.9296,0.9296,0.0234,0.0233,0.0237,,test/healthy/healthy__UNADJUSTEDNONRAW_thumb_247.jpg
+brown blight/UNADJUSTEDNONRAW_thumb_15c.jpg,brown blight,0.9282,0.0236,0.0242,0.9282,0.0240,0.414,test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_15c.jpg
+Tea_Mosquito_Bug/Tea_Mosquito_Bug12.jpg,tea mosquito bug,0.9282,0.0240,0.0238,0.0241,0.9282,0.063,test/tea_mosquito_bug/Tea_Mosquito_Bug__Tea_Mosquito_Bug12.jpg
+algal leaf/UNADJUSTEDNONRAW_thumb_1.jpg,algal leaf,0.9278,0.0239,0.9278,0.0243,0.0240,0.628,test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_1.jpg

@@ -1,0 +1,37 @@
+
+=== fold 1/5: train 1354 (healthy 55), val 330 (healthy 18) ===
+[f1] epoch   1/30  loss 0.9303  train-acc 0.668  55.1s
+[f1] epoch   5/30  loss 0.4262  train-acc 0.966  28.5s
+[f1] epoch  10/30  loss 0.3755  train-acc 0.990  28.5s
+[f1] epoch  15/30  loss 0.3557  train-acc 0.997  57.9s
+[f1] epoch  20/30  loss 0.3551  train-acc 0.998  29.6s
+[f1] epoch  25/30  loss 0.3490  train-acc 1.000  28.4s
+[f1] epoch  30/30  loss 0.3489  train-acc 1.000  28.6s
+   raw: acc 1.000 bal 1.000  |  swapped: acc 0.997 bal 0.988  |  neutral: acc 0.997 bal 0.988  |  sharp: acc 0.997 bal 0.988
+
+=== fold 2/5: train 1353 (healthy 69), val 331 (healthy 4) ===
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[f2] epoch   1/30  loss 0.9389  train-acc 0.673  38.7s
+[f2] epoch   5/30  loss 0.4224  train-acc 0.969  28.4s
+[f2] epoch  10/30  loss 0.3877  train-acc 0.983  28.6s
+[f2] epoch  15/30  loss 0.3652  train-acc 0.993  29.7s
+[f2] epoch  20/30  loss 0.3571  train-acc 0.997  29.5s
+[f2] epoch  25/30  loss 0.3489  train-acc 1.000  44.2s
+[f2] epoch  30/30  loss 0.3488  train-acc 1.000  28.8s
+   raw: acc 1.000 bal 1.000  |  swapped: acc 1.000 bal 1.000  |  neutral: acc 1.000 bal 1.000  |  sharp: acc 1.000 bal 1.000
+
+=== fold 3/5: train 1338 (healthy 59), val 346 (healthy 14) ===
+[f3] epoch   1/30  loss 0.8953  train-acc 0.706  82.4s
+[f3] epoch   5/30  loss 0.4450  train-acc 0.956  28.4s
+[f3] epoch  10/30  loss 0.3795  train-acc 0.989  30.7s
+[f3] epoch  15/30  loss 0.3618  train-acc 0.994  28.3s
+[f3] epoch  20/30  loss 0.3525  train-acc 0.998  28.4s
+[f3] epoch  25/30  loss 0.3491  train-acc 1.000  37.6s
+[f3] epoch  30/30  loss 0.3499  train-acc 1.000  29.3s
+   raw: acc 0.997 bal 0.990  |  swapped: acc 0.997 bal 0.990  |  neutral: acc 0.997 bal 0.990  |  sharp: acc 1.000 bal 1.000
+
+=== fold 4/5: train 1330 (healthy 47), val 354 (healthy 26) ===
+[f4] epoch   1/30  loss 0.8637  train-acc 0.724  38.2s
+[f4] epoch   5/30  loss 0.4625  train-acc 0.950  29.2s
+[f4] epoch  10/30  loss 0.3951  train-acc 0.980  29.1s
+[f4] epoch  15/30  loss 0.3630  train-acc 0.993  29.5s

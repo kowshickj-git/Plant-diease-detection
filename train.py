@@ -15,6 +15,7 @@ CV evaluates each held-out image three ways:
 """
 import argparse
 import csv
+import gc
 import json
 import math
 import time
@@ -112,8 +113,14 @@ def balanced_sampler(rows):
 
 
 def loader(ds, bs, sampler=None, workers=6):
+    """persistent_workers only for the training loader, which is iterated every
+    epoch. The eval loaders are used once each; keeping their worker processes
+    alive leaked ~14 Python processes per fold on Windows (every one a full
+    torch import, a few hundred MB), which ran the machine out of RAM in fold 5
+    of a 5-fold run."""
     return DataLoader(ds, batch_size=bs, sampler=sampler, shuffle=False, num_workers=workers,
-                      pin_memory=True, persistent_workers=workers > 0, drop_last=sampler is not None)
+                      pin_memory=True, persistent_workers=workers > 0 and sampler is not None,
+                      drop_last=sampler is not None)
 
 
 @torch.no_grad()
@@ -156,6 +163,13 @@ def metrics(prob, y):
 
 def train_one(rows, args, log_prefix=""):
     model = build_model(args.arch, pretrained=True, drop_path=args.drop_path).cuda()
+    if args.grad_checkpoint:
+        # Recompute activations in the backward pass instead of storing them:
+        # roughly a third less GPU memory for roughly a third more time. Needed
+        # on a 6 GB card when another application is also holding VRAM. It does
+        # not change the arithmetic, so a run with it is comparable to one
+        # without - unlike shrinking the batch size.
+        model.set_grad_checkpointing(True)
     head = [p for n, p in model.named_parameters() if n.startswith(("head", "classifier", "fc."))]
     head_ids = {id(p) for p in head}
     body = [p for p in model.parameters() if id(p) not in head_ids]
@@ -188,6 +202,8 @@ def train_one(rows, args, log_prefix=""):
         if ep == 0 or (ep + 1) % 5 == 0 or ep == args.epochs - 1:
             print(f"{log_prefix}epoch {ep + 1:3d}/{args.epochs}  loss {loss_sum / seen:.4f}  "
                   f"train-acc {correct / seen:.3f}  {time.time() - t0:.1f}s", flush=True)
+    del dl  # ends the worker processes now, not whenever the GC gets to them
+    gc.collect()
     return model
 
 
@@ -228,6 +244,21 @@ def run_cv(args):
     for k, (tr, va) in enumerate(sgkf.split(np.zeros(len(y)), y, groups)):
         if args.max_folds and k >= args.max_folds:
             break
+        # Each fold is saved the moment it finishes, so a crash or a closed
+        # laptop costs one fold instead of the whole run. A 5-fold run is over
+        # two hours; the first attempt at this died in fold 5 with nothing
+        # written, because the summary was only saved after the loop.
+        cache = out_dir / f"fold_{k}_of_{args.folds}_seed{args.seed}.npz"
+        if cache.is_file():
+            z = np.load(cache, allow_pickle=True)
+            if np.array_equal(z["va"], va):
+                for m in EVAL_MODES:
+                    oof[m][va] = z[m]
+                fold_of[va] = k
+                fold_metrics.append({m: metrics(z[m], y[va]) for m in EVAL_MODES})
+                print(f"\n=== fold {k + 1}/{args.folds}: reusing {cache.name} ===", flush=True)
+                continue
+            print(f"   ignoring stale {cache.name} (different split)", flush=True)
         seed_everything(args.seed + k)
         assert not set(groups[tr]) & set(groups[va]), "leaf group leaked across folds"
         print(f"\n=== fold {k + 1}/{args.folds}: train {len(tr)} (healthy {int((y[tr] == 0).sum())}), "
@@ -240,10 +271,12 @@ def run_cv(args):
             fm[m] = metrics(p, yy)
         fold_of[va] = k
         fold_metrics.append(fm)
+        np.savez(cache, va=va, **{m: oof[m][va] for m in EVAL_MODES})
         print("   " + "  |  ".join(f"{m}: acc {fm[m]['accuracy']:.3f} bal {fm[m]['balanced_accuracy']:.3f}"
                                    for m in EVAL_MODES), flush=True)
         del model
         torch.cuda.empty_cache()
+        gc.collect()
     done = fold_of >= 0  # all rows unless --max-folds cut the run short
     summary = {
         "arch": args.arch, "size": args.size, "epochs": args.epochs, "folds": args.folds,
@@ -300,6 +333,8 @@ def main():
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--max-folds", type=int, default=0, help="stop after this many folds (quick test)")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--grad-checkpoint", action="store_true",
+                    help="trade ~35%% more time for ~35%% less GPU memory")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
     torch.backends.cudnn.benchmark = True

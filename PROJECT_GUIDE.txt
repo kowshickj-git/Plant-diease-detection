@@ -1,0 +1,887 @@
+================================================================================
+ TEA LEAF GUARDIAN — FULL PROJECT GUIDE
+ A top-to-bottom learning document: what this project is, what it uses, and why
+ every piece is built the way it is.
+================================================================================
+
+HOW TO USE THIS FILE
+--------------------
+This is a single reference you can read start to finish, or jump around in
+using the section numbers below. Each claim in here was checked against the
+actual source files in this folder (not guessed from file names), and many
+lines include a "file:line" pointer so you can open the real code and see it
+for yourself. Where the project's own code comments explain a design choice,
+that reasoning is repeated here rather than re-invented.
+
+The project has two halves that plug together:
+  HALF 1 - an AI model that looks at a photo of a tea leaf and says whether
+           it's healthy or has one of three diseases.
+  HALF 2 - a physical rover (built in hardware) that uses that model's
+           verdict to decide when to stop, aim a nozzle, and spray.
+
+Everything in sections 4-6 is Half 1. Everything in sections 7-8 is Half 2.
+Section 9 is "how do I actually run any of this on a computer".
+
+
+TABLE OF CONTENTS
+------------------
+ 1. Project overview, in one paragraph
+ 2. The full technology stack (every library/tool used, and where)
+ 3. Directory & file map
+ 4. PART A - The dataset and why it needed cleaning
+ 5. PART B - Training the model
+ 6. PART C - Using the trained model (predict / detect / the plain web app)
+ 7. PART D - The spraying rover: hardware and firmware
+ 8. PART E - The spraying rover: the software bridge and the control webpage
+ 9. PART F - Deployment: getting this running on a fresh laptop
+10. Glossary - every concept worth understanding, in one place
+11. Known limits & honesty notes
+12. Command cheat-sheet
+13. Suggested order to actually study the code
+
+
+================================================================================
+1. PROJECT OVERVIEW, IN ONE PARAGRAPH
+================================================================================
+This project trains a neural network to tell healthy tea leaves apart from
+three diseases/pests (algal leaf spot, brown blight, and tea mosquito bug
+damage) from an ordinary photo, and it goes to real lengths to make sure that
+accuracy is genuine rather than the model secretly reading clues like
+background paper colour or photo sharpness instead of the leaf itself. That
+model is then wired up three different ways: a plain photo-upload/live-camera
+web page (app.py), a batch folder-annotation tool (detect.py), and — the most
+involved part — a small autonomous rover (rover_firmware.ino on an ESP32 +
+rover_bridge.py on a laptop + web/rover.html as its dashboard) that watches a
+live camera feed, and the moment it is confident a leaf is diseased, stops its
+own wheels, swings a spray nozzle back and forth, and opens a pump for a
+length of time tuned to that specific disease — then logs the detection (with
+a photo and a marked field position) to a small local database you can browse,
+correct, or delete from the same web page.
+
+
+================================================================================
+2. THE FULL TECHNOLOGY STACK
+================================================================================
+Grouped by what each piece of technology is actually doing in this project.
+
+MACHINE LEARNING
+  - PyTorch              the deep-learning framework everything trains/runs on
+  - timm (PyTorch Image Models)
+                          supplies the pretrained ConvNeXt-Tiny backbone used
+                          as the classifier, AND (separately, only during data
+                          prep) a pretrained DINOv2 vision-embedding model used
+                          to detect duplicate leaf photos — not for classifying
+  - scikit-learn          StratifiedGroupKFold (cross-validation splitting),
+                          balanced_accuracy_score, confusion_matrix,
+                          roc_auc_score (metrics) — training/evaluation only
+  - NumPy                 array math everywhere: augmentation, metrics, PCA
+
+IMAGE PROCESSING
+  - Pillow (PIL)          image I/O, resizing, rotation, blur, compositing,
+                          JPEG re-encoding, drawing annotations
+  - OpenCV (cv2)          GrabCut foreground segmentation (cutting a leaf out
+                          of its background), k-means, Lab colour-space math
+  - SciPy (ndimage, cluster.hierarchy)
+                          morphological mask cleanup (fill holes, erode,
+                          dilate, connected components), and complete-linkage
+                          hierarchical clustering for duplicate-leaf grouping
+
+WEB / SERVERS (both web apps use ZERO web frameworks on purpose)
+  - Python's built-in http.server (BaseHTTPRequestHandler, ThreadingHTTPServer)
+                          hand-rolled REST APIs for both app.py and
+                          rover_bridge.py — no Flask/Django/FastAPI anywhere
+  - Vanilla HTML/CSS/JavaScript
+                          both front ends (web/index.html, web/rover.html),
+                          no React/Vue/build step — plain <script> tags
+  - Browser MediaDevices.getUserMedia + <canvas>
+                          live camera capture and frame cropping in both pages
+  - Web Audio API (OscillatorNode/GainNode)
+                          the short "beep" tone on the rover page's alert
+  - Inline SVG            the offline field-position map on the rover page
+                          (no Google Maps / Leaflet / any external map service)
+
+HARDWARE / EMBEDDED
+  - ESP32 microcontroller (Arduino framework, written in C/C++ as a .ino)
+  - ESP32Servo library     hardware-PWM (LEDC) control of the spray-nozzle servo
+  - BTS7960 dual H-bridge motor driver module (drives the two wheel motors)
+  - Relay module           switches the water pump on/off
+  - Mechanical limit switches (wired normally-closed)
+  - USB serial, 115200 baud, a plain-text line protocol (not binary)
+
+DATA STORAGE
+  - SQLite (Python's built-in sqlite3 module)
+                          the rover's "database" of saved detections
+  - CSV files             cache/index.csv (prepared-data index),
+                          to_detect/answers.csv, test/results.csv
+
+PACKAGING / DEPLOYMENT
+  - Python venv (virtual environments)
+  - pip, with PyPI "extra index" URLs for CUDA-specific PyTorch wheels
+  - Git LFS (Large File Storage) — the 106 MiB trained model file
+  - Windows batch scripting (run.bat)
+  - nvidia-smi — used by run.bat purely to detect "is there an NVIDIA GPU"
+
+
+================================================================================
+3. DIRECTORY & FILE MAP
+================================================================================
+  common.py                 shared code: classes, model builder, image
+                             preprocessing/compositing used by almost every
+                             other Python file in the project
+  prepare_data.py            one-time offline script: raw photos -> clean,
+                             de-duplicated, leaf-only cutouts in cache/
+  train.py                   trains the classifier; also runs 5-fold
+                             cross-validation to honestly measure accuracy
+  predict.py                 loads a trained model and classifies one image
+                             (the shared core used by detect.py and app.py)
+  detect.py                  batch tool: classify + draw boxes + sort a whole
+                             folder of photos into per-verdict output folders
+  app.py                     the plain web app (upload + live camera) server
+  web/index.html              the plain web app's front end
+  rover_bridge.py            the rover's "brain": model + serial link to the
+                             ESP32 + its own small HTTP server + database
+  web/rover.html              the rover's dashboard front end
+  rover_firmware/
+    rover_firmware.ino        the code that actually runs ON the ESP32 board
+  models/
+    tea_leaf_classifier.pt    the trained model file (106 MiB, via Git LFS)
+  cache/                      prepare_data.py's output (leaf cutouts) —
+                               regenerable, not meant to be hand-edited
+  database/                   rover_bridge.py's saved detections (SQLite +
+                               JPEGs) — generated at run time
+  test/, to_detect/           example/demo images (see section 6 and the
+                               honesty notes in section 11)
+  run.bat                     one-click Windows installer + launcher
+  requirements.txt            full dependencies, for training
+  requirements-run.txt        slim dependencies, for just running things
+  README.md                   the project's own primary documentation
+  .gitignore / .gitattributes  what is and isn't committed to git, and how
+
+
+================================================================================
+4. PART A — THE DATASET AND WHY IT NEEDED CLEANING
+================================================================================
+
+4.1 The hidden problem: a "confounded" dataset
+------------------------------------------------
+The raw photos this project started from have a serious hidden flaw: every
+class was photographed differently.
+  - Healthy leaves: blue paper background, 1024x1024 square photos.
+  - Diseased leaves (algal leaf, brown blight): white paper background,
+    768x1024 photos.
+  - Tea mosquito bug photos: a completely different, much lower resolution
+    (around 256x256) source.
+
+A classifier trained directly on these photos could score close to 100% by
+secretly learning "blue background = healthy" or "this photo is blurry = tea
+mosquito bug" — without ever looking at the actual leaf damage. This is called
+a dataset SHORTCUT (or "shortcut learning" / "confounding"), and it is the
+single biggest reason this project's data pipeline is as involved as it is.
+
+4.2 prepare_data.py — cutting the leaf out and cleaning the dataset
+----------------------------------------------------------------------
+This is a one-time, offline script. It never runs during normal use of the
+project — it only runs when (re)building the training cache from raw photos.
+What it does, step by step:
+
+  1. LEAF SEGMENTATION (leaf_mask(), prepare_data.py:51-115)
+     Uses OpenCV's GrabCut algorithm to cut the leaf out of its paper
+     background. It seeds GrabCut with a 3-way k-means model of the border
+     pixels in Lab colour space, so it can separate "leaf" from "paper"
+     regardless of exact lighting. Healthy leaves (whole_leaf=True) are forced
+     into one single filled blob (no expected holes); diseased leaves
+     (whole_leaf=False) are allowed a second large piece (a leaf can be torn)
+     and only small holes get filled in, because disease can genuinely punch
+     holes in a leaf that should stay visible in the mask.
+
+  2. CLEANUP (_strip_blue_rim(), prepare_data.py:118-136)
+     Removes any thin ring of leftover blue paper that GrabCut left clinging
+     to a leaf's outline — because if that survived, it would quietly
+     re-introduce the "blue = healthy" shortcut the whole step exists to kill.
+
+  3. SANITY CHECK (MASK_FRAC_OK, prepare_data.py:48, 245-248)
+     If the resulting mask covers less than 1% or more than 60% of the frame,
+     the segmentation is assumed to have failed outright and that image is
+     dropped rather than cached with a bad cutout.
+
+  4. DE-DUPLICATING TEA MOSQUITO BUG PHOTOS (tmb_leaf_id(), prepare_data.py:
+     30-45, 225-234)
+     The raw Tea_Mosquito_Bug folder has 13,500 files, but these are really
+     only 1,500 distinct leaves, each saved 9 times as pre-made
+     rotated/flipped/colour-shifted copies (file N and file N+1500 are the
+     same physical leaf — the gap is always a multiple of 1,500). Training
+     already re-augments data on the fly, so keeping all 9 copies would add
+     9x the work for zero new information — and worse, it would let the
+     "same" leaf appear in both the training and validation sets. The script
+     keeps only the first copy of each leaf.
+
+  5. GROUPING THE SAME PHYSICAL LEAF TOGETHER (group_near_duplicates(),
+     prepare_data.py:158-216)
+     Several leaves in the original dataset were re-photographed more than
+     once. To make sure cross-validation never trains and tests on the same
+     physical leaf (which would silently inflate the score), every cutout is:
+       - rotated upright using PCA on its own mask's principal axis
+         (upright(), prepare_data.py:139-155),
+       - rendered 4 ways (upright/180-degrees, each mirrored or not) on a
+         neutral grey background,
+       - embedded using a pretrained DINOv2 vision model (via timm) — this is
+         the ONLY place in the whole project that a second AI model is used,
+         and it is used purely to measure "how similar do these two leaf
+         photos look", not to classify disease,
+       - and grouped by complete-linkage hierarchical clustering wherever
+         cosine similarity is >= 0.93. Complete linkage is used deliberately
+         instead of single linkage, because single linkage can "chain"
+         unrelated leaves together transitively into one oversized group —
+         complete linkage can't do that.
+
+  6. WRITING THE CACHE (prepare_data.py:258-265)
+     Every surviving leaf is saved as a transparent RGBA cutout PNG under
+     cache/<subclass>/<name>.png (the alpha channel IS the leaf mask), plus
+     one row per image in cache/index.csv (columns: path, source, subclass,
+     label, mask_frac, group). This cache — not the original raw photos — is
+     what training actually reads.
+
+4.3 common.py — shared preprocessing and the "synthetic compositing" trick
+----------------------------------------------------------------------------
+common.py is imported by almost every other Python file in the project
+(prepare_data.py, train.py, predict.py, detect.py, app.py, rover_bridge.py).
+Its most important job is making sure the "paper colour" and "resolution"
+shortcuts described above can never sneak back in during training.
+
+  - CLASSES (common.py:18): the authoritative list of the 4 class names —
+    healthy, algal leaf, brown blight, tea mosquito bug.
+  - build_model() (common.py:28-34): wraps timm.create_model(
+    "convnext_tiny.in12k_ft_in1k_384", ...), with a num_classes override kept
+    specifically so an OLDER checkpoint (saved back when algal leaf + brown
+    blight were merged into one "spoiled" class) still loads correctly.
+  - composite() (common.py:145-217): the core trick used during TRAINING.
+    Instead of feeding the model a cached leaf cutout as-is, every epoch it
+    pastes that cutout onto a freshly randomly generated background
+    (random_background(): blue paper, white paper, a solid colour, a
+    gradient, or noise texture, each with a fixed probability regardless of
+    the leaf's actual class — common.py:101-124), at a random rotation, flip,
+    scale and position, with random colour jitter, optional drop shadow, blur
+    and JPEG re-compression. Because blue and white paper now show up equally
+    often behind EVERY class, the model can no longer use paper colour to
+    cheat.
+  - resample_through() + RES_RANGE (common.py:43-67): every leaf cutout,
+    regardless of which class it came from, gets down-sampled then
+    up-sampled through a resolution randomly drawn from one shared range
+    before being pasted in. This matters because, before this fix, a simple
+    sharpness/blur test alone separated the (naturally blurrier)
+    tea-mosquito-bug photos from the rest with 88% accuracy — after forcing
+    every class through the same resolution bottleneck, that shortcut
+    collapses to 50% (pure chance).
+  - pad_to_square() + photo_to_input() (common.py:70-91): the SEPARATE,
+    simpler path used at INFERENCE time (not training) for scoring a whole
+    raw photo — pads a non-square photo (using its own border's median
+    colour, never stretches it, since stretching would tie leaf shape to
+    photo aspect ratio) and resizes to the model's expected input size.
+  - to_tensor() (common.py:37-39): the final step that turns a PIL image into
+    a normalized (ImageNet mean/std), channel-first PyTorch tensor.
+
+
+================================================================================
+5. PART B — TRAINING THE MODEL
+================================================================================
+
+5.1 The model itself
+----------------------
+The classifier is ConvNeXt-Tiny ("convnext_tiny.in12k_ft_in1k_384" from the
+timm library) — a convolutional network pretrained on ImageNet-12k and then
+fine-tuned on ImageNet-1k at 384x384 resolution, loaded with its pretrained
+weights rather than trained from scratch. Using a pretrained backbone makes
+sense here because the dataset is small (1,684 images, only 1,369 distinct
+physical leaves after de-duplication) — a from-scratch network would badly
+overfit a dataset that size. The final layer is swapped to output 4 classes.
+
+5.2 Cross-validation: StratifiedGroupKFold, grouped by physical leaf
+-------------------------------------------------------------------------
+train.py (line ~241) uses scikit-learn's StratifiedGroupKFold with 5 splits,
+where the "group" is the physical LEAF identity computed in prepare_data.py —
+NOT the individual photo. This matters because many leaves were photographed
+more than once (2 to 11 times each), and the pest class has 9 pre-made
+augmented copies per leaf. A plain random split could put two photos of the
+very same leaf on opposite sides of the train/validation line, letting the
+model "cheat" by recognizing a leaf it has essentially already seen — which
+would report an accuracy number that isn't real. The code even has a hard
+runtime assertion (train.py:263) that fails loudly if this ever happens.
+
+5.3 Key training techniques, and why each one is there
+-----------------------------------------------------------
+  - LABEL SMOOTHING (0.1) — train.py:193, F.cross_entropy(...,
+    label_smoothing=0.1). Instead of training the model to be 100% certain
+    about the correct answer, it's trained toward roughly 90% certainty on
+    the true class with a little probability spread onto the others. This
+    isn't just "regularization for its own sake" here — the README ties it
+    directly to a real-world use: it caps the model's maximum confidence
+    around 93-95%, which creates a measurable, usable gap between a
+    confident real-leaf photo and a confident-sounding non-leaf photo (used
+    later as the live-camera's "no leaf detected" threshold).
+  - GRADIENT CHECKPOINTING — train.py:172, model.set_grad_checkpointing(True),
+    behind an opt-in --grad-checkpoint flag. Trades roughly 35% more training
+    time for roughly 35% less GPU memory, by recomputing activations during
+    the backward pass instead of storing them. This was added to fit training
+    on a 6 GB GPU that had another app already using VRAM — deliberately
+    chosen over just shrinking the batch size, because shrinking batch size
+    would change the training dynamics and make the cross-validation numbers
+    describe a different model than the one actually deployed.
+  - MIXED PRECISION (bf16) — torch.autocast("cuda", dtype=torch.bfloat16)
+    wraps both training and inference forward passes, for speed and lower
+    memory use on the GPU.
+  - DISCRIMINATIVE LEARNING RATES + COSINE SCHEDULE (train.py:176-189) — two
+    AdamW parameter groups (the pretrained backbone at a lower learning rate,
+    the newly-added classifier head at 10x that rate), with a short linear
+    warmup (6% of steps) followed by a cosine decay down to 1% of the base
+    rate.
+  - GROUP- AND CLASS-BALANCED SAMPLING — balanced_sampler() (train.py:98-112)
+    builds a WeightedRandomSampler that both equalizes class frequency (there
+    are roughly 1,385 tea-mosquito-bug leaves versus only 73 healthy ones —
+    a huge imbalance) AND down-weights leaves that were photographed many
+    times, so a heavily-photographed leaf isn't seen proportionally more
+    often than one shot only once.
+  - RESUMABLE, PER-FOLD CACHING — run_cv() (train.py:233-307) writes a
+    fold_k_of_N_seedS.npz file the instant each fold finishes. This exists
+    because of a real failure: an earlier 5-fold run crashed on fold 5 with
+    nothing saved, because results were only written after the ENTIRE run
+    completed. Now a crash only loses the fold in progress.
+  - A DATALOADER MEMORY LEAK FIX (train.py:115-123) — only the TRAINING
+    loader uses persistent_workers; the evaluation loader does not, because
+    keeping eval-loader worker processes alive leaked roughly 14 extra Python
+    processes per fold on Windows and ran the machine out of RAM by fold 5.
+
+5.4 Honest evaluation: proving the shortcuts are actually gone
+-------------------------------------------------------------------
+Rather than reporting one accuracy number, train.py re-evaluates every
+held-out leaf under FOUR different renderings (EVAL_MODES, train.py:43-44):
+  - raw        — the leaf's normal background, as photographed
+  - swapped    — deliberately swap which paper colour each class sits on
+  - neutral    — a plain neutral background (no paper colour at all)
+  - sharp      — a full-detail, non-resolution-reduced render
+If the model were secretly using the paper-colour or resolution shortcuts,
+"swapped" and "sharp" would make its accuracy collapse. The README reports
+the SAME accuracy (100% on cross-validation) across all four modes — used as
+evidence, not just a claim, that the shortcuts were actually eliminated.
+There is also a non-learned "cheating" BASELINE built directly into the code
+(background_rule_baseline(), train.py:210-230): it implements the
+"blue-border-means-healthy" rule by hand, specifically so the real model's
+score can be compared against how well a model that ONLY reads the
+background would have done.
+
+5.5 A note on the class list
+--------------------------------
+train.py's own module docstring still describes an older 3-class setup
+(healthy / spoiled / tea mosquito bug), left over from before algal leaf and
+brown blight were split into two separate classes. The CLASSES list in
+common.py and the README are the current, correct 4-class source of truth.
+Old 2-/3-class checkpoints still load fine because build_model()'s
+num_classes argument is overridable (see section 4.3 and 6.1).
+
+
+================================================================================
+6. PART C — USING THE TRAINED MODEL
+================================================================================
+
+6.1 predict.py — the shared core
+-------------------------------------
+load() (predict.py:23-31) opens a saved .pt checkpoint. Importantly, the
+checkpoint stores its OWN architecture name, class list, and input size
+inside the file — so build_model() can be called with exactly the right
+num_classes for THAT checkpoint, meaning an old 2- or 3-class model still
+loads without any code changes.
+
+classify() (predict.py:34-39) is TEST-TIME AUGMENTATION (TTA) by flipping:
+it runs the SAME image through the model 4 times — as-is, flipped
+horizontally, flipped vertically, and flipped both ways — softmaxes each
+output and averages all 4. This works specifically because a tea leaf photo
+has no natural "up" direction, so averaging over all 4 orientations reduces
+noise for free, without needing a differently-trained model. This exact
+4-view averaging pattern is reused in detect.py, app.py, and rover_bridge.py.
+
+6.2 detect.py — the batch annotation tool
+------------------------------------------
+Classifies one image or a whole folder, then does something the neural
+network itself does NOT do: it also draws small orange boxes around likely
+damaged/discoloured patches, using a separate, non-learned colour heuristic
+(damaged_areas(), detect.py:67-87) that looks for pixels in Lab colour space
+that are not clearly green, inside the already-segmented leaf area. The code
+and the web page both explicitly describe these orange boxes as "not a second
+opinion on the verdict" — they're just a visual aid pointing at colour, not a
+second AI judgment. detect.py sorts annotated copies into per-verdict output
+folders and writes a results.csv summary. It also reuses prepare_data.py's
+leaf_mask() GrabCut segmentation (with a fallback to "treat the whole image as
+the leaf" if that segmentation clearly failed on a background it wasn't
+built for).
+
+6.3 app.py + web/index.html — the plain classifier web app
+-----------------------------------------------------------------
+app.py is a complete web server written using only Python's built-in
+http.server — no Flask or any other framework, by design, matching the
+project's "nothing extra to install" goal. It loads the model in a
+background thread (so the page opens immediately rather than blocking on
+load), and exposes two different endpoints with very different costs:
+  - POST /api/predict — for an uploaded photo. Runs the FULL detect.py
+    pipeline (leaf segmentation + annotation boxes), which takes roughly half
+    a second per image.
+  - POST /api/classify — for live camera frames. Skips segmentation entirely
+    and only runs the 4-view classifier, so it can keep up with several
+    frames per second from a webcam.
+web/index.html is the single-page front end: drag/drop/paste photo upload,
+a before/after comparison slider, and a live camera loop that repeatedly
+captures a cropped square from the webcam, sends it to /api/classify, and
+smooths results over time using exponential smoothing (so the verdict
+doesn't flicker frame to frame). Critically, it hides any verdict unless
+confidence clears a measured floor (0.75-0.90 depending on context) —
+the code comments explain this threshold was picked from REAL measurements
+of what a blank wall or an empty background scores (around 29-88%) versus
+what a real leaf scores (87-93%+), not chosen arbitrarily.
+
+
+================================================================================
+7. PART D — THE SPRAYING ROVER: HARDWARE AND FIRMWARE
+================================================================================
+
+7.1 What's physically on the rover
+---------------------------------------
+  - An ESP32 microcontroller, running rover_firmware.ino (written for the
+    Arduino framework).
+  - Two drive motors, controlled through a BTS7960 dual H-bridge driver
+    module (RPWM/LPWM pins set speed+direction, REN/LEN pins are separate
+    digital "enable" lines that physically gate the half-bridges on or off).
+  - One servo motor, aiming a spray nozzle, driven by the ESP32Servo library
+    using the ESP32's hardware PWM (LEDC) peripheral.
+  - A relay switching the water pump on and off.
+  - Four mechanical limit switches (wired normally-closed: "not pressed"
+    reads LOW, "pressed" reads HIGH), used to detect the ends of the rover's
+    track and reverse/stop its direction.
+  - A USB serial cable back to the laptop running rover_bridge.py.
+
+7.2 The command protocol and the state machine
+----------------------------------------------------
+The laptop and the ESP32 talk over USB serial at 115200 baud, using a plain
+text, line-based, case-insensitive protocol. Commands include:
+  start / reverse / stop         — manual driving
+  speed <0-255>                  — set motor PWM duty
+  stop1 / stop2 / stop3          — stop + spray for a fixed, disease-specific
+                                    duration (10s / 15s / 20s)
+  spray <ms>                     — stop + spray for an arbitrary duration
+                                    (capped at 60 seconds — "a corrupted
+                                    number must never leave the pump open")
+  sweep <ms>                     — sweep the nozzle with the pump OFF; a dry
+                                    test used to check the servo on its own
+  abort                           — cancel a spray immediately, pump off
+  status / ping                  — report state / handshake
+Every reply is prefixed OK / EVT / ERR / STATE / PONG specifically so a
+script can parse it reliably, while still being readable if a person types
+commands by hand into the Arduino Serial Monitor.
+
+The spray/sweep cycle is implemented as a NON-BLOCKING STATE MACHINE, stepped
+a little bit every pass of the main loop() — rather than using Arduino's
+delay() function, which would freeze the whole board (unable to read serial
+or check a switch) for the entire 10-20 second spray. Two future timestamps
+(sprayEndsAt, servoNextStepAt) are compared against millis() on every loop
+pass, and the servo's angle is nudged a couple of degrees at a time, which is
+what makes "abort" and "status" still work in the middle of a spray.
+
+7.3 The historical bugs — and why the current code is shaped this way
+---------------------------------------------------------------------------
+The firmware's header comment is effectively a changelog of real bugs found
+while building this, and the current structure exists specifically to avoid
+repeating them:
+
+  BUG 1 — wheels stayed physically "live" during a stop.
+    Cause: REN/LEN were held permanently HIGH, and only the PWM duty was
+    zeroed to "stop" the motors — but the half-bridges themselves stayed
+    enabled, so any stray duty could still move the rover.
+    Fix: motorsEnable(false) now drives REN/LEN LOW directly, physically
+    disconnecting both half-bridges; this is the real off-switch, not duty=0.
+
+  BUG 2 — the spray nozzle servo would get stuck at one end instead of
+  sweeping side to side ("stuck sweep"). This had TWO separate causes:
+    Cause A: the servo was being DETACHED whenever idle (to "free" its
+    channel), which handed its LEDC hardware-PWM timer over to the motor's
+    analogWrite() calls. When the servo later reattached, it could land back
+    on a timer still running at the motor's ~1 kHz frequency instead of the
+    servo's required 50 Hz — producing a nonsense command that pins it at
+    one extreme.
+       Fix: ESP32PWM::allocateTimer(0) reserves a dedicated timer for the
+       servo in setup(), and the servo is now kept permanently attached
+       (SERVO_DETACH_WHEN_IDLE defaults to 0), so the motor code can never
+       grab its timer.
+    Cause B: stopMotor() (which itself calls analogWrite twice) was being
+    called from INSIDE the sweep loop on every pass — injecting two
+    analogWrite() calls every 15 milliseconds right into the middle of the
+    servo's own PWM timing.
+       Fix: the motor-enable write now happens exactly ONCE, at the very
+       start of a spray cycle, and is never called again until the cycle
+       ends.
+
+  BUG 3 — a spray could not be aborted and froze out all other serial
+  traffic, because the old code used delay() to block for the entire spray
+  duration.
+    Fix: the whole non-blocking state-machine redesign described in 7.2.
+
+  BUG 4 — limit switches could re-trigger a motor that had JUST been told to
+  stop. The old code called motorForward()/motorReverse() unconditionally
+  any time a switch read "pressed", including while the rover was
+  deliberately idle or mid-spray — so a commanded stop undid itself a few
+  milliseconds later.
+    Fix: a `live` guard restricts limit-switch action to only when the rover
+    is actually in FORWARD or REVERSE mode, combined with debouncing
+    (100 ms) and edge-triggering so each physical switch transition fires
+    exactly once, not repeatedly while held.
+
+A smaller but genuinely useful detail: RESUME_AFTER_SPRAY makes the rover
+automatically pick back up driving in whichever direction it was going
+before a spray, but ONLY if the spray ended naturally ("done") — an abort or
+an explicit stop always leaves it standing still, on purpose.
+
+
+================================================================================
+8. PART E — THE SPRAYING ROVER: SOFTWARE BRIDGE & CONTROL WEBPAGE
+================================================================================
+
+8.1 rover_bridge.py — the rover's "brain"
+------------------------------------------------
+This single Python file does four separate jobs at once:
+
+  (a) TALKS TO THE ESP32 over USB serial.
+      candidate_ports() (rover_bridge.py:136-146) ranks available COM ports
+      by description keywords ("cp210", "ch340", "esp32", etc.) before
+      falling back to trying every other port. _open() (rover_bridge.py:
+      148-174) then waits 2 seconds (the ESP32 reboots the moment its serial
+      port is opened), sends "ping", and only accepts that port if it reads
+      back a line containing PONG or READY.
+      A --simulate mode exists (Rover._simulate_loop(), rover_bridge.py:
+      208-243) that fakes the real firmware's replies (including mirroring
+      its exact sweep-count arithmetic) so the whole system can be tested
+      with no physical hardware attached at all.
+
+  (b) RUNS THE MODEL AND DECIDES WHEN TO ACTUALLY SPRAY (the Brain class,
+      on_frame(), rover_bridge.py:456-516). A detection only fires a spray
+      when ALL of these are true at once:
+        - the verdict isn't "healthy" and confidence is >= 0.75
+          (MIN_CONFIDENCE — explicitly described in a comment as "the one
+          measured for the live camera", i.e. this number came from testing
+          real webcam frames, not a guess),
+        - that same disease has now been seen 3 FRAMES IN A ROW
+          (CONFIRM_FRAMES — stops a brief flicker as the camera physically
+          passes over a leaf from causing a false spray),
+        - the rover is not already mid-spray,
+        - at least 20 seconds (COOLDOWN_S) have passed since the last spray,
+        - and the system is currently "armed" (a page checkbox, or
+          --disarmed at launch, lets you watch detections happen and still
+          get saved to the database, without ever actually firing the pump).
+      The spray duration itself depends on which disease was detected
+      (SPRAY_SECONDS: algal leaf -> 10s, brown blight -> 15s, tea mosquito
+      bug -> 20s — though the 20s number is explicitly flagged in a comment
+      as a guess, meant to be tuned later via --spray "tea mosquito
+      bug=15").
+
+  (c) MARKS A FIELD POSITION for every saved detection. The rover has no GPS
+      sensor yet, so random_point_near() (rover_bridge.py:103-112) invents a
+      uniformly-random point inside a circle around a configurable
+      FIELD_CENTER — this exists purely so the on-page map has something
+      real to plot instead of nothing, and the code comment is explicit that
+      swapping this for a real GPS reading later only means changing this
+      ONE function call inside Brain.on_frame.
+
+  (d) RUNS ITS OWN WEB SERVER (again, plain http.server, no framework) that
+      serves web/rover.html and a small REST API:
+        GET  /api/status      — model state, rover connection, spray plan
+        GET  /api/events       — the activity log
+        POST /api/classify     — classify one camera frame (and possibly
+                                  trigger a spray + database save)
+        POST /api/command      — send a raw command to the rover
+        POST /api/arm          — arm/disarm actual spraying
+        GET  /api/database     — recent saved detections + a summary
+        PUT  /api/database     — EDIT a saved detection's disease label
+                                  and/or its marked lat/lon (editing the
+                                  disease also recalculates its spray_seconds
+                                  so the stored record never disagrees with
+                                  the current spray plan)
+        DELETE /api/database    — remove a saved detection AND its JPEG file
+      The detections are stored in SQLite (database/detections.db). Old
+      database files saved before the lat/lon columns existed are migrated
+      automatically (db_init() checks PRAGMA table_info and runs ALTER TABLE
+      ADD COLUMN as needed, rover_bridge.py:324-330). There's also a small
+      but real security guard, db_image_path() (rover_bridge.py:402-408),
+      which refuses to serve a saved photo unless its resolved path is
+      actually inside the project folder — closing off a path-traversal
+      trick even though nothing in the current UI would normally trigger it.
+
+8.2 web/rover.html — the dashboard
+---------------------------------------
+A single HTML page with no build step, covering:
+  - a live camera feed with a device-source picker (listCameras() /
+    startCamera(), web/rover.html:702-752) that switches between the
+    laptop's built-in camera and any plugged-in external webcam, instantly,
+    without reloading the page;
+  - a verdict panel with per-class probability bars;
+  - an ON-PAGE ALERT the moment a disease is confirmed: a pulsing red banner
+    plus a short tone built from a Web Audio OscillatorNode
+    (fireSignal()/beep(), web/rover.html:352-372) — wrapped so a machine
+    with no audio output still shows the visual banner;
+  - manual rover controls (forward/reverse/stop/abort/speed, plus direct
+    "test spray" and "sweep only, no pump" buttons);
+  - an "armed" toggle wired to POST /api/arm;
+  - a live activity log;
+  - an EDITABLE, DELETABLE table of every saved detection (dbRow()/
+    beginEdit(), web/rover.html:499-585) — clicking Edit turns the disease
+    cell into a dropdown and the location cell into two number inputs, and
+    only one row can be in edit mode at a time; the page's own 8-second
+    auto-refresh deliberately skips re-rendering while a row is being
+    edited, so it can't silently wipe out someone's half-finished edit;
+  - an OFFLINE field-position MAP, drawn as plain inline SVG
+    (renderFieldMap(), web/rover.html:597-650) that normalizes each saved
+    detection's lat/lon onto a small canvas and colours each dot by disease
+    — no external mapping service (Google Maps, Leaflet, etc.) is involved
+    at all, so it works with no internet connection.
+
+8.3 The "AI Powered" rebrand
+----------------------------------
+A deliberate choice was made in the visible TEXT of this page only: instead
+of naming specific underlying technology or brands, the page's title, badge,
+status chips and footer talk generically about an "AI engine" and a "field
+unit" (web/rover.html:176-184, 280-289). This is purely a user-facing
+wording choice — nothing in the underlying code, the activity log, or the
+command-line help text changed; those still say exactly what they are
+("rover", "serial", "model", "ESP32") because that precision is useful to
+whoever is actually operating or debugging the hardware. Only the words a
+casual viewer of the page sees were softened to feel like a single polished
+AI product rather than a list of specific parts.
+
+
+================================================================================
+9. PART F — DEPLOYMENT: GETTING THIS RUNNING ON A FRESH LAPTOP
+================================================================================
+
+9.1 run.bat — the one-click installer and launcher
+---------------------------------------------------------
+Double-clicking run.bat on a brand-new Windows laptop does, in order:
+  1. Looks for Python 3.11 or 3.12 specifically (via the `py` launcher, then
+     falling back to checking whatever `python` resolves to) — NOT whatever
+     Python happens to be newest, because the pinned PyTorch build has no
+     wheel for Python 3.13 or newer, and letting a newer interpreter through
+     would only fail later with a much more confusing pip error.
+  2. Creates a private virtual environment (.venv) inside the project folder.
+  3. Checks whether the needed packages are ALREADY importable (faster and
+     safer than just re-running pip) before installing anything — this
+     matters for an environment that was copied over from another machine,
+     e.g. on a USB stick.
+  4. Runs `nvidia-smi -L` to detect an NVIDIA GPU, and installs either the
+     ~2.5 GB CUDA build of PyTorch (roughly 15x faster for camera inference)
+     or the much smaller ~200 MB CPU-only build (which still works, at
+     roughly 1 frame per second instead of many).
+  5. Installs the rest from requirements-run.txt.
+  6. Checks that models/tea_leaf_classifier.pt is actually the full 106 MiB
+     file and not a tiny Git LFS "pointer" placeholder (see 9.3) — and if it
+     is just a pointer, tells the user exactly how to fix it.
+  7. Shows a menu: the plain web app, the rover (real hardware), the rover
+     (simulated, no hardware needed), batch photo detection, or re-install.
+It also writes a small stamp file after a successful install
+(.venv/.installed, containing a version string) so later runs skip straight
+to the menu instead of re-checking everything every time.
+
+9.2 requirements.txt vs requirements-run.txt
+----------------------------------------------------
+Two separate dependency lists exist because training and simply RUNNING the
+already-trained model need different things:
+  - requirements.txt       the FULL list, needed to retrain or re-evaluate
+                            the model (adds scikit-learn, needed only for
+                            cross-validation metrics).
+  - requirements-run.txt   a SLIM subset needed only to run app.py,
+                            rover_bridge.py and detect.py. It deliberately
+                            leaves torch/torchvision OUT, so run.bat (not
+                            pip) can decide which hardware-specific build to
+                            install, based on step 4 above.
+Both files pin torch and scikit-learn to specific OLDER point releases on
+purpose — Windows "Smart App Control" can block the DLLs of a brand-new
+package release until it earns enough reputation, producing a confusing
+WinError 4551. Pinning to already-trusted older releases avoids that.
+
+9.3 Git LFS and the model file
+------------------------------------
+The trained model (models/tea_leaf_classifier.pt) is 106 MiB — too large to
+commit directly without bloating the git history, so it's stored via Git
+Large File Storage (LFS) instead. If someone clones the repository WITHOUT
+Git LFS installed, they get a tiny text "pointer" file in its place instead
+of the real weights. run.bat specifically checks the file is at least
+1,000,000 bytes and, if it isn't, tells the user to run `git lfs install`
+then `git lfs pull` rather than letting the problem surface later as a
+confusing model-loading crash.
+
+9.4 .gitignore — what is (and isn't) committed
+-------------------------------------------------
+Bulky or fully-regenerable folders are ignored by default (.venv/, cache/,
+most of test/, most of Tea_Mosquito_Bug/, database/) — but specific files
+inside several of those folders are still force-added with `git add -f`, so
+the repository stays small while keeping real, reproducible examples
+visible (a handful of annotated test/ images; 1,500 of the 13,500
+Tea_Mosquito_Bug files — the one non-redundant copy of each of the 1,500
+distinct leaves). The trained model file is the one deliberate exception to
+"big files are ignored" — it is committed, just through Git LFS rather than
+plain git.
+
+
+================================================================================
+10. GLOSSARY — EVERY CONCEPT WORTH UNDERSTANDING, IN ONE PLACE
+================================================================================
+(Each explained the way THIS project actually uses it, not just textbook.)
+
+Shortcut learning / confounded dataset
+    A model scoring well by reading an incidental clue (background colour,
+    photo sharpness, aspect ratio) instead of the thing it's supposed to be
+    judging. The entire data-preparation pipeline (section 4) exists to stop
+    this from happening here.
+
+GrabCut
+    An OpenCV algorithm that separates foreground from background in a
+    photo. Used here to cut each leaf out from its paper background.
+
+DINOv2 (via timm)
+    A pretrained vision model used ONLY to measure how visually similar two
+    leaf photos are, so duplicate/re-photographed leaves can be grouped
+    together before cross-validation. It plays no role in the actual disease
+    classification.
+
+ConvNeXt-Tiny
+    The convolutional neural network architecture used as the disease
+    classifier, pretrained on ImageNet before being fine-tuned on tea leaves.
+
+Test-time augmentation (TTA) by flipping
+    Running the SAME image through the model 4 times (plain, horizontal
+    flip, vertical flip, both) and averaging the results, because a leaf
+    photo has no natural "up" — this reduces noise for free.
+
+StratifiedGroupKFold
+    A cross-validation splitter that keeps a class balance across folds
+    AND guarantees every item sharing a "group" id (here: the same physical
+    leaf) stays entirely within one fold, never split across train/test.
+
+Label smoothing
+    Training a classifier toward, say, 90% confidence on the right answer
+    instead of 100%, so it never learns to be falsely certain. Used here to
+    set a usable, honest ceiling on maximum model confidence.
+
+Gradient checkpointing
+    Trading extra compute time for lower GPU memory use during training, by
+    recomputing some intermediate values during backpropagation instead of
+    storing them all.
+
+Mixed precision (bf16 autocast)
+    Running parts of the model's math in a lower-precision number format for
+    speed and memory savings, with PyTorch automatically deciding where it's
+    safe to do so.
+
+Non-blocking state machine (vs. delay())
+    Instead of freezing a microcontroller for the whole duration of an
+    action, storing a target future timestamp and checking "has it arrived
+    yet" on every pass of the main loop — so other things (reading serial,
+    checking a switch) keep working throughout.
+
+LEDC timer sharing (ESP32-specific)
+    The ESP32's hardware PWM system has a limited number of timers, shared
+    between the Arduino analogWrite() function and the ESP32Servo library.
+    If both end up fighting over the same timer, a servo can end up running
+    at the wrong frequency and get stuck. Fixed here by reserving one timer
+    permanently for the servo.
+
+H-bridge enable pins vs. PWM duty
+    A motor driver's PWM inputs set speed/direction, but separate digital
+    "enable" pins can physically disconnect the driver altogether — treated
+    here as the REAL off-switch, since zero PWM duty alone isn't a
+    guaranteed "stopped".
+
+Debounced, edge-triggered input
+    Waiting for a mechanical switch's reading to stay stable for a short
+    time before trusting it, and then acting only once per genuine state
+    change — the standard way to handle a "noisy" physical switch.
+
+CRUD
+    Create, Read, Update, Delete — the four basic database operations. The
+    rover's detection database supports all four from the web page itself.
+
+
+================================================================================
+11. KNOWN LIMITS & HONESTY NOTES
+================================================================================
+These are worth knowing before quoting this project's numbers to anyone:
+
+  - The to_detect/ demo folder is NOT a true held-out benchmark. Its own
+    README says so directly: the healthy/algal-leaf/brown-blight examples
+    were literally training images, and even the "untrained" tea-mosquito-
+    bug examples are files whose underlying physical leaf (one of the 9
+    pre-made augmented copies) WAS trained on. Treat it as a sanity-check
+    demo, not a real-world accuracy measurement.
+  - leaf_25.jpg in to_detect/ is deliberately a NON-leaf photo (grass and
+    soil) — included specifically to show that a fixed-class classifier has
+    no "none of the above" answer: it will confidently call it a disease
+    anyway (91.7% "algal leaf" at last check). This is a structural
+    limitation of any closed-set classifier, not a bug to "fix" by retraining.
+  - The healthy class only has about 40 distinct physical leaves behind it —
+    noticeably fewer than the disease classes.
+  - The rover's "field position" for every saved detection is a RANDOM point
+    near a configurable center, not a real GPS reading, because there is no
+    GPS sensor on the rover yet.
+  - The 20-second spray duration for tea mosquito bug is an explicit guess in
+    the code, not a measured value like the original 10s/15s durations.
+  - The model always answers with one of its known classes, even on a photo
+    that isn't a tea leaf at all — see leaf_25 above.
+
+
+================================================================================
+12. COMMAND CHEAT-SHEET
+================================================================================
+  First time setup / run anything (Windows, double-click or from a terminal):
+      run.bat
+
+  Run a specific thing directly:
+      run.bat web            the plain upload + live-camera web app
+      run.bat rover           rover control page, needs real ESP32 hardware
+      run.bat sim             rover control page, NO hardware needed
+      run.bat detect          batch-annotate a folder of photos
+      run.bat setup            just build/repair the environment, then stop
+      run.bat reinstall        force package reinstall on next run
+
+  Manually, inside the virtual environment (.venv):
+      .venv\Scripts\python app.py
+      .venv\Scripts\python rover_bridge.py --simulate
+      .venv\Scripts\python rover_bridge.py --port COM5
+      .venv\Scripts\python detect.py <folder> --out detected --no-show
+      .venv\Scripts\python predict.py <image>
+      .venv\Scripts\python train.py --mode cv
+      .venv\Scripts\python train.py --mode final
+
+  Git LFS (only needed once, before cloning, if the model file looks tiny):
+      git lfs install
+      git lfs pull
+
+
+================================================================================
+13. SUGGESTED ORDER TO ACTUALLY STUDY THE CODE
+================================================================================
+If you want to read the source files yourself rather than just this guide,
+this order builds understanding progressively rather than jumping around:
+
+  1. common.py            — the shared vocabulary every other file assumes
+  2. prepare_data.py       — see exactly what problem the dataset had
+  3. train.py              — how the model is actually trained and verified
+  4. predict.py            — the simplest possible "use the trained model"
+  5. detect.py             — predict.py plus annotation, for a whole folder
+  6. app.py + web/index.html
+                            — the same model wrapped in a small website
+  7. rover_firmware.ino    — read the header comment block FIRST — it's a
+                            changelog of real bugs, and explains why every
+                            later piece of the code is shaped the way it is
+  8. rover_bridge.py        — how a laptop talks to that firmware, decides
+                            when to actually trigger it, and stores the
+                            results
+  9. web/rover.html         — the dashboard that ties it all together visually
+ 10. run.bat + requirements*.txt + README.md
+                            — how someone else would actually get all of
+                            this running on their own machine
+
+================================================================================
+                                END OF GUIDE
+================================================================================

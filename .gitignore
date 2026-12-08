@@ -28,3 +28,11 @@ web/_*.html
 # prepare_data.py selects, so the training set stays reproducible. The other
 # eight copies carry no new leaves and training re-augments anyway.
 Tea_Mosquito_Bug/*
+
+# Local backup of the previous model, kept only while retraining. 106 MiB, and
+# the old weights are already in the repository's history.
+models/*.pt.bak
+
+# Detections saved at run time by rover_bridge.py: the SQLite file and the
+# captured frames. Field data, not source - it grows every run.
+database/

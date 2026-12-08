@@ -39,9 +39,14 @@ SHOWCASE = [
      "annotated": "test/healthy/healthy__UNADJUSTEDNONRAW_thumb_247.jpg",
      "note": "Even green across the blade. No brown or yellow patches, "
              "edges and midrib intact."},
-    {"verdict": "spoiled", "name": "Diseased leaf",
+    {"verdict": "algal leaf", "name": "Algal leaf spot",
+     "original": "algal leaf/UNADJUSTEDNONRAW_thumb_1.jpg",
+     "annotated": "test/algal_leaf/algal_leaf__UNADJUSTEDNONRAW_thumb_1.jpg",
+     "note": "Raised rusty-orange patches where the alga has grown on the leaf "
+             "surface, often along the midrib."},
+    {"verdict": "brown blight", "name": "Brown blight",
      "original": "brown blight/UNADJUSTEDNONRAW_thumb_15c.jpg",
-     "annotated": "test/spoiled/brown_blight__UNADJUSTEDNONRAW_thumb_15c.jpg",
+     "annotated": "test/brown_blight/brown_blight__UNADJUSTEDNONRAW_thumb_15c.jpg",
      "note": "Brown dead tissue with a pale centre and a dark rim, and a torn "
              "edge where the tissue has died away."},
     {"verdict": "tea mosquito bug", "name": "Tea mosquito bug",
@@ -85,11 +90,11 @@ def showcase_items():
 _model = {"ready": threading.Event(), "error": None, "lock": threading.Lock()}
 
 
-def load_model(model_path):
+def load_model(model_path, device=None):
     """Load the classifier in the background so the page can open right away."""
     try:
         from predict import load
-        model, size, classes, device = load(model_path)
+        model, size, classes, device = load(model_path, device)
         _model.update(model=model, size=size, classes=classes, device=device)
         print(f"Model ready on {device}.")
     except Exception as e:  # a missing or broken checkpoint, no GPU driver, ...
@@ -272,6 +277,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", default=str(ROOT / "models" / "tea_leaf_classifier.pt"))
+    ap.add_argument("--device", choices=["cuda", "cpu"],
+                    help="force a device; use cpu when a training run holds the GPU")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
@@ -281,7 +288,7 @@ def main():
 
     httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}"
-    threading.Thread(target=load_model, args=(args.model,), daemon=True).start()
+    threading.Thread(target=load_model, args=(args.model, args.device), daemon=True).start()
     print(f"Tea leaf classifier running at {url}\nLoading the model... "
           f"(the page opens now; uploads wait until it is ready)\nPress Ctrl+C to stop.")
     if not args.no_browser:

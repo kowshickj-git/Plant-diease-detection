@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tea Leaf Guardian — AI Powered</title>
+<style>
+  :root {
+    --bg: #f4f5f1; --card: #ffffff; --ink: #1b1f1a; --ink-2: #646b60;
+    --line: #e2e4dd;
+    --healthy: #1e8c3c; --healthy-soft: #e6f5e9;
+    --algal: #b06a00;  --algal-soft: #fbefdc;
+    --spoiled: #c22222; --spoiled-soft: #fbe7e7;
+    --tmb: #7b3fb5;    --tmb-soft: #f1e9fa;
+    --warn: #a86a00;
+    --ok: #1e8c3c;
+    --off: #8a918a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14170f; --card: #1d2118; --ink: #eef0e9; --ink-2: #a3aa9d;
+      --line: #2e3429;
+      --healthy: #6cd98a; --healthy-soft: #16301d;
+      --algal: #f0b24a;  --algal-soft: #352a17;
+      --spoiled: #f5736d; --spoiled-soft: #371a1a;
+      --tmb: #c49cf0;    --tmb-soft: #2a1f38;
+      --warn: #f0b24a;
+      --ok: #6cd98a;
+      --off: #6d746c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14170f; --card: #1d2118; --ink: #eef0e9; --ink-2: #a3aa9d;
+    --line: #2e3429;
+    --healthy: #6cd98a; --healthy-soft: #16301d;
+    --algal: #f0b24a;  --algal-soft: #352a17;
+    --spoiled: #f5736d; --spoiled-soft: #371a1a;
+    --tmb: #c49cf0;    --tmb-soft: #2a1f38;
+    --warn: #f0b24a; --ok: #6cd98a; --off: #6d746c;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+    padding: 28px 16px 60px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  .title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 30px; margin: 0; letter-spacing: -0.02em; }
+  .ai-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: linear-gradient(135deg, var(--healthy), var(--tmb));
+    color: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; padding: 5px 12px; border-radius: 99px;
+  }
+  .lede { color: var(--ink-2); margin: 10px 0 20px; max-width: 64ch; }
+  h2 { font-size: 12px; letter-spacing: .09em; text-transform: uppercase;
+       color: var(--ink-2); margin: 32px 0 10px; font-weight: 600; }
+  h2 .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+  .card { background: var(--card); border: 1px solid var(--line);
+          border-radius: 14px; padding: 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+  /* ---- signal banner ---- */
+  .alert {
+    border-radius: 12px; padding: 14px 18px; margin-bottom: 18px; font-weight: 650;
+    background: var(--spoiled-soft); color: var(--spoiled);
+    border: 1px solid currentColor; animation: pulse 1.1s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+
+  /* ---- status chips ---- */
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .chip { display: inline-flex; align-items: center; gap: 7px;
+          background: var(--card); border: 1px solid var(--line);
+          border-radius: 99px; padding: 6px 13px; font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); flex: none; }
+  .dot.on { background: var(--ok); }
+  .dot.busy { background: var(--warn); }
+  .dot.bad { background: var(--spoiled); }
+
+  /* ---- main split ---- */
+  .split { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+
+  .stage { position: relative; background: #000; border-radius: 12px;
+           overflow: hidden; aspect-ratio: 4/3; }
+  .stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .guide { position: absolute; inset: 0; display: grid; place-items: center;
+           pointer-events: none; }
+  .guide i { display: block; width: 62%; aspect-ratio: 1;
+             border: 2px dashed rgba(255,255,255,.75); border-radius: 10px; }
+  .idle { position: absolute; inset: 0; display: grid; place-items: center;
+          color: #cfd3cb; font-size: 14px; text-align: center; padding: 20px; }
+  .badge { position: absolute; left: 12px; top: 12px; }
+
+  .verdict { display: inline-flex; align-items: center; gap: 7px;
+             border-radius: 99px; padding: 5px 12px; font-weight: 600;
+             font-size: 14px; background: var(--line); }
+  .verdict::before { content: ""; width: 7px; height: 7px; border-radius: 50%;
+                     background: currentColor; }
+  .v-healthy { color: var(--healthy); background: var(--healthy-soft); }
+  .v-algal_leaf { color: var(--algal); background: var(--algal-soft); }
+  .v-spoiled, .v-brown_blight { color: var(--spoiled); background: var(--spoiled-soft); }
+  .v-tea_mosquito_bug { color: var(--tmb); background: var(--tmb-soft); }
+  .v-unsure { color: var(--ink-2); background: var(--line); }
+
+  .big { font-size: 24px; font-weight: 650; margin: 0 0 4px; }
+  .muted { color: var(--ink-2); font-size: 13px; }
+
+  /* ---- probability bars ---- */
+  .meter { display: grid; gap: 7px; margin-top: 14px; }
+  .bar { display: grid; grid-template-columns: 118px 1fr 48px;
+         gap: 9px; align-items: center; font-size: 13px; }
+  .track { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 99px; background: var(--ink-2); }
+  .fill.healthy { background: var(--healthy); }
+  .fill.algal_leaf { background: var(--algal); }
+  .fill.spoiled, .fill.brown_blight { background: var(--spoiled); }
+  .fill.tea_mosquito_bug { background: var(--tmb); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+  /* ---- buttons ---- */
+  button { font: inherit; cursor: pointer; border-radius: 9px;
+           border: 1px solid var(--line); background: var(--card);
+           color: var(--ink); padding: 8px 14px; }
+  button:hover:not(:disabled) { border-color: var(--ink-2); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  button.danger { color: #fff; background: #c22222; border-color: #c22222; }
+  button.small { padding: 5px 10px; font-size: 12.5px; border-radius: 7px; }
+  input[type=number] { font: inherit; width: 78px; padding: 7px 9px;
+                       border-radius: 9px; border: 1px solid var(--line);
+                       background: var(--card); color: var(--ink); }
+  select { font: inherit; padding: 7px 9px; border-radius: 9px;
+           border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+
+  .toggle { display: inline-flex; align-items: center; gap: 9px;
+            padding: 8px 13px; border: 1px solid var(--line);
+            border-radius: 9px; background: var(--card); }
+
+  /* ---- log + database ---- */
+  .log { font: 12.5px/1.65 ui-monospace, Consolas, monospace;
+         max-height: 260px; overflow: auto; white-space: pre-wrap;
+         color: var(--ink-2); }
+  .log b { color: var(--ink); font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line);
+           vertical-align: middle; }
+  th { color: var(--ink-2); font-weight: 600; font-size: 12px;
+       text-transform: uppercase; letter-spacing: .05em; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .thumb { width: 50px; height: 50px; object-fit: cover; border-radius: 8px;
+           display: block; background: var(--line); }
+  .loc-edit { display: flex; gap: 4px; }
+  .loc-edit input { width: 96px; }
+  #db-table-wrap { overflow-x: auto; }
+  .db-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+  /* ---- field map ---- */
+  #field-map { display: block; width: 100%; border-radius: 10px; background: var(--bg); }
+  .map-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12.5px; }
+  .map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .map-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  footer { margin-top: 40px; color: var(--ink-2); font-size: 12.5px; max-width: 70ch; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="title-row">
+    <h1>Tea Leaf Guardian</h1>
+    <span class="ai-badge">✨ AI Powered</span>
+  </div>
+  <p class="lede">
+    An on-device AI model watches the camera feed. The moment it is confident a leaf is
+    diseased, it signals right here on the page, brings the unit to a stop, and triggers
+    the matching treatment automatically — every detection logged with a field position
+    you can review, correct or remove below.
+  </p>
+
+  <div class="alert" id="alert-banner" hidden></div>
+
+  <div class="chips">
+    <span class="chip"><i class="dot" id="d-model"></i><span id="t-model">AI engine starting…</span></span>
+    <span class="chip"><i class="dot" id="d-rover"></i><span id="t-rover">looking for the field unit…</span></span>
+    <span class="chip"><i class="dot" id="d-spray"></i><span id="t-spray">treatment off</span></span>
+    <span class="chip"><i class="dot" id="d-cam"></i><span id="t-cam">camera off</span></span>
+  </div>
+
+  <div class="split">
+    <!-- ------------------------------------------------ camera -->
+    <div class="card">
+      <div class="stage">
+        <video id="cam" playsinline muted></video>
+        <div class="guide" id="guide" hidden><i></i></div>
+        <div class="idle" id="cam-idle">The camera is off<br><span class="muted">Start it below, then hold one leaf inside the dashed square</span></div>
+        <span class="verdict badge" id="badge" hidden>…</span>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="cam-toggle">Start camera</button>
+        <label class="muted" style="display:inline-flex;align-items:center;gap:6px">
+          Camera source
+          <select id="cam-pick"><option value="">Auto</option></select>
+        </label>
+        <span class="muted" id="cam-rate"></span>
+      </div>
+      <p class="muted" style="margin:8px 0 0">
+        Switches instantly between the laptop's built-in camera and any external
+        webcam you plug in — pick it from the list above, any time.
+      </p>
+    </div>
+
+    <!-- ------------------------------------------------ verdict -->
+    <div class="card">
+      <p class="big" id="verdict">Waiting for the camera</p>
+      <p class="muted" id="reason">Nothing is being watched yet.</p>
+      <div class="meter" id="meter"></div>
+      <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
+      <h2 style="margin:0 0 8px">Treatment plan</h2>
+      <table id="plan"><tbody><tr><td class="muted">loading…</td></tr></tbody></table>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------ controls -->
+  <h2>Field unit controls</h2>
+  <div class="card">
+    <div class="row">
+      <button data-cmd="start">Forward</button>
+      <button data-cmd="reverse">Reverse</button>
+      <button data-cmd="stop">Stop</button>
+      <button class="danger" data-cmd="abort">Abort treatment</button>
+      <span style="width:14px"></span>
+      <label class="muted">speed <input type="number" id="speed" min="0" max="255" value="32"></label>
+      <button id="send-speed">Set speed</button>
+      <span style="width:14px"></span>
+      <button data-cmd="stop1">Test 10s</button>
+      <button data-cmd="stop2">Test 15s</button>
+      <button data-cmd="stop3">Test 20s</button>
+      <button data-cmd="sweep 10000" title="Sweeps the nozzle with the pump off">Sweep only, no pump</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label class="toggle">
+        <input type="checkbox" id="armed" checked>
+        <span>Treatment armed</span>
+      </label>
+      <span class="muted">Unarmed, detections are still saved to the database but no pump runs.</span>
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------ log -->
+  <h2>Activity</h2>
+  <div class="card log" id="log">waiting…</div>
+
+  <!-- ------------------------------------------------ database -->
+  <div class="db-head">
+    <h2>Database <span class="muted" id="db-count"></span></h2>
+    <button class="danger" id="db-clear" title="Delete every detection and photo">Clear all</button>
+  </div>
+  <div class="card">
+    <table id="db-summary"><tbody></tbody></table>
+  </div>
+
+  <h2 style="margin-top:20px">Detections <span class="muted">— edit or delete any record</span></h2>
+  <div class="card" id="db-table-wrap">
+    <table id="db-table">
+      <thead>
+        <tr>
+          <th>Photo</th><th>Disease</th><th class="n">Confidence</th>
+          <th class="n">Treatment</th><th>Location</th><th>Detected</th><th></th>
+        </tr>
+      </thead>
+      <tbody><tr><td class="muted" colspan="7">loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <h2 style="margin-top:20px">Field map <span class="muted">— where each detection was marked</span></h2>
+  <div class="card">
+    <svg id="field-map" viewBox="0 0 400 240" height="240"></svg>
+    <div class="map-legend" id="map-legend"></div>
+  </div>
+
+  <footer>
+    Every verdict and every saved detection comes from the AI model running on this
+    machine — nothing leaves it and no outside service is involved. All records live
+    in a local database you fully control: correct the disease label or the marked
+    position, or remove any entry, directly from this page.
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const slug = (s) => String(s).replace(/ /g, "_");
+const pct = (x) => (x * 100).toFixed(1) + "%";
+const LABEL = {
+  "healthy": "Healthy",
+  "algal leaf": "Algal leaf spot",
+  "brown blight": "Brown blight",
+  "spoiled": "Diseased (algal leaf or brown blight)",
+  "tea mosquito bug": "Tea mosquito bug",
+};
+const label = (c) => LABEL[c] || c;
+
+let CFG = null;          // filled from /api/status
+let lastEvent = 0;
+let camStream = null, camRunning = false, canvas = null;
+let editingId = null;    // a database row currently being edited, or null
+let alertTimer = null;
+let audioCtx = null;
+
+/* ------------------------------------------------------------- helpers */
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+function setDot(id, cls, text) {
+  $("#d-" + id).className = "dot" + (cls ? " " + cls : "");
+  $("#t-" + id).textContent = text;
+}
+function colorFor(disease) {
+  const v = { healthy: "--healthy", algal_leaf: "--algal", spoiled: "--spoiled",
+             brown_blight: "--spoiled", tea_mosquito_bug: "--tmb" }[slug(disease)] || "--ink-2";
+  return getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+}
+
+/* ------------------------------------------------------------- bars */
+function bars(into, probs) {
+  into.replaceChildren();
+  Object.entries(probs).sort((a, b) => b[1] - a[1]).forEach(([name, v]) => {
+    const row = el("div", "bar");
+    row.append(el("span", null, label(name)));
+    const track = el("div", "track");
+    const fill = el("div", "fill " + slug(name));
+    fill.style.width = Math.max(v * 100, 1.2) + "%";   // a hair wide so 0% shows
+    track.append(fill);
+    row.append(track, el("span", "num", pct(v)));
+    into.append(row);
+  });
+}
+
+/* ------------------------------------------------------------- the on-page signal */
+function beep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = 880;
+    g.gain.value = 0.0001;
+    o.connect(g); g.connect(audioCtx.destination);
+    const t = audioCtx.currentTime;
+    g.gain.exponentialRampToValueAtTime(0.2, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.start(t); o.stop(t + 0.4);
+  } catch (e) { /* no audio output available; the banner still shows */ }
+}
+function fireSignal(d) {
+  const banner = $("#alert-banner");
+  banner.hidden = false;
+  banner.textContent = `⚠ Disease detected — ${label(d.verdict)} (${pct(d.confidence)}) — treatment triggered`;
+  beep();
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(() => { banner.hidden = true; }, 6000);
+}
+
+/* ------------------------------------------------------------- status */
+async function pollStatus() {
+  try {
+    const s = await api("/api/status");
+    const m = s.model, r = s.rover;
+
+    if (m.state === "ready") {
+      if (!CFG) { CFG = m; renderPlan(m); $("#armed").checked = !!m.armed; }
+      setDot("model", "on", `AI engine ready — ${m.device === "cuda" ? "GPU accelerated" : "CPU mode"}, watching for ${m.diseases.length} disease types`);
+    } else if (m.state === "error") {
+      setDot("model", "bad", "AI engine failed: " + m.error);
+    } else {
+      setDot("model", "busy", "AI engine starting…");
+    }
+
+    if (r.connected) {
+      setDot("rover", "on", r.simulate ? "field unit simulated (no hardware)"
+                                       : `field unit connected (${r.port})`);
+    } else {
+      setDot("rover", "bad", "field unit not connected");
+    }
+
+    if (r.spraying) {
+      setDot("spray", "busy", `treating — ${r.spray_remaining}s left`);
+    } else if (r.last_sweeps === null || r.last_sweeps === undefined) {
+      setDot("spray", "", "treatment off");
+    } else if (r.last_sweeps <= 1) {
+      /* The firmware counts how many times the nozzle reached an end stop and
+         turned back. One or none means it crept one way and stayed there. */
+      setDot("spray", "bad", `treatment off — nozzle only turned ${r.last_sweeps}×, not sweeping`);
+    } else {
+      setDot("spray", "", `treatment off — last run swept ${r.last_sweeps}×`);
+    }
+  } catch (e) {
+    setDot("model", "bad", "page cannot reach the AI engine");
+  }
+}
+
+function renderPlan(m) {
+  const body = $("#plan").querySelector("tbody");
+  body.replaceChildren();
+  const head = document.createElement("tr");
+  head.append(el("th", null, "Disease"), el("th", "n", "Treatment"));
+  body.append(head);
+  m.diseases.forEach((d) => {
+    const tr = document.createElement("tr");
+    const name = el("td");
+    name.append(Object.assign(el("span", "verdict v-" + slug(d)), { textContent: label(d) }));
+    tr.append(name, el("td", "n", m.spray_seconds[d] + " s"));
+    body.append(tr);
+  });
+  const note = document.createElement("tr");
+  const td = el("td", "muted", `Fires after ${m.confirm_frames} frames in a row above `
+    + `${Math.round(m.min_confidence * 100)}% confidence, then waits ${m.cooldown}s.`);
+  td.colSpan = 2;
+  note.append(td);
+  body.append(note);
+}
+
+/* ------------------------------------------------------------- events */
+async function pollEvents() {
+  try {
+    const { events } = await api("/api/events?since=" + lastEvent);
+    if (!events.length) return;
+    const box = $("#log");
+    if (lastEvent === 0) box.textContent = "";
+    events.forEach((e) => {
+      lastEvent = Math.max(lastEvent, e.n);
+      const line = el("div");
+      line.append(el("b", null, e.at + "  "), document.createTextNode(e.text));
+      box.append(line);
+    });
+    box.scrollTop = box.scrollHeight;
+  } catch (e) { /* the bridge may be busy; try again next tick */ }
+}
+
+/* ------------------------------------------------------------- database: summary + table */
+async function refreshDatabase() {
+  if (editingId !== null) return;   // don't clobber an open edit form
+  try {
+    const { rows, summary } = await api("/api/database?limit=60");
+    $("#db-count").textContent = summary.total
+      ? `— ${summary.total} detection${summary.total === 1 ? "" : "s"} saved`
+      : "— nothing saved yet";
+
+    const body = $("#db-summary").querySelector("tbody");
+    body.replaceChildren();
+    if (summary.by_disease.length) {
+      const head = document.createElement("tr");
+      head.append(el("th", null, "Disease"), el("th", "n", "Times"),
+                  el("th", "n", "Total treatment"));
+      body.append(head);
+      summary.by_disease.forEach((d) => {
+        const tr = document.createElement("tr");
+        const name = el("td");
+        name.append(Object.assign(el("span", "verdict v-" + slug(d.disease)),
+                                  { textContent: label(d.disease) }));
+        tr.append(name, el("td", "n", d.count), el("td", "n", d.spray_seconds + " s"));
+        body.append(tr);
+      });
+    } else {
+      const tr = document.createElement("tr");
+      tr.append(el("td", "muted", "No detections saved yet."));
+      body.append(tr);
+    }
+
+    renderDatabaseTable(rows);
+    renderFieldMap(rows);
+  } catch (e) { /* leave what is on screen */ }
+}
+
+function renderDatabaseTable(rows) {
+  const body = $("#db-table").querySelector("tbody");
+  body.replaceChildren();
+  if (!rows.length) {
+    const tr = document.createElement("tr");
+    const td = el("td", "muted", "No detections saved yet.");
+    td.colSpan = 7;
+    tr.append(td);
+    body.append(tr);
+    return;
+  }
+  rows.forEach((r) => body.append(dbRow(r)));
+}
+
+function dbRow(r) {
+  const tr = document.createElement("tr");
+  tr.dataset.id = r.id;
+
+  const photoTd = el("td");
+  const a = document.createElement("a");
+  a.href = "/db-image?id=" + r.id; a.target = "_blank"; a.rel = "noopener";
+  const img = el("img"); img.className = "thumb"; img.loading = "lazy";
+  img.src = a.href; img.alt = r.disease;
+  a.append(img); photoTd.append(a);
+
+  const diseaseTd = el("td");
+  diseaseTd.append(Object.assign(el("span", "verdict v-" + slug(r.disease)),
+                                 { textContent: label(r.disease) }));
+
+  const confTd = el("td", "n", pct(r.confidence));
+  const spreadTd = el("td", "n", r.spray_seconds + "s" + (r.sprayed ? "" : " (not sprayed)"));
+
+  const locTd = el("td");
+  locTd.textContent = (r.lat != null && r.lon != null)
+    ? `${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}` : "— not marked —";
+
+  const timeTd = el("td", "muted", r.at.replace("T", " "));
+
+  const actTd = el("td");
+  const editBtn = el("button", "small", "Edit");
+  const delBtn = el("button", "small danger", "Delete");
+  editBtn.addEventListener("click", () => beginEdit(tr, r));
+  delBtn.addEventListener("click", () => deleteRow(r.id));
+  actTd.append(editBtn, delBtn);
+
+  tr.append(photoTd, diseaseTd, confTd, spreadTd, locTd, timeTd, actTd);
+  return tr;
+}
+
+function beginEdit(tr, r) {
+  if (editingId !== null) return;    // one edit at a time
+  editingId = r.id;
+  const cells = tr.children;
+
+  const sel = document.createElement("select");
+  const options = (CFG && CFG.diseases && CFG.diseases.length)
+    ? CFG.diseases : Object.keys(LABEL).filter((k) => k !== "healthy");
+  options.forEach((d) => {
+    const o = document.createElement("option");
+    o.value = d; o.textContent = label(d);
+    if (d === r.disease) o.selected = true;
+    sel.append(o);
+  });
+  if (![...sel.options].some((o) => o.value === r.disease)) {
+    const o = document.createElement("option");
+    o.value = r.disease; o.textContent = label(r.disease); o.selected = true;
+    sel.prepend(o);
+  }
+  cells[1].replaceChildren(sel);
+
+  const latInput = document.createElement("input");
+  latInput.type = "number"; latInput.step = "0.000001"; latInput.placeholder = "lat";
+  latInput.value = r.lat != null ? r.lat : "";
+  const lonInput = document.createElement("input");
+  lonInput.type = "number"; lonInput.step = "0.000001"; lonInput.placeholder = "lon";
+  lonInput.value = r.lon != null ? r.lon : "";
+  const locWrap = el("div", "loc-edit");
+  locWrap.append(latInput, lonInput);
+  cells[4].replaceChildren(locWrap);
+
+  const saveBtn = el("button", "small primary", "Save");
+  const cancelBtn = el("button", "small", "Cancel");
+  cells[6].replaceChildren(saveBtn, cancelBtn);
+
+  saveBtn.addEventListener("click", async () => {
+    try {
+      await api("/api/database", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: r.id,
+          disease: sel.value,
+          lat: latInput.value === "" ? null : parseFloat(latInput.value),
+          lon: lonInput.value === "" ? null : parseFloat(lonInput.value),
+        }),
+      });
+      editingId = null;
+      refreshDatabase();
+    } catch (e) { alert("Could not save: " + e.message); }
+  });
+  cancelBtn.addEventListener("click", () => { editingId = null; refreshDatabase(); });
+}
+
+async function deleteRow(id) {
+  if (!confirm("Delete this detection? This also removes its saved photo.")) return;
+  try {
+    await api("/api/database?id=" + id, { method: "DELETE" });
+    editingId = null;
+    refreshDatabase();
+  } catch (e) { alert("Could not delete: " + e.message); }
+}
+
+async function clearDatabase() {
+  if (!confirm("Delete ALL saved detections and their photos? This cannot be undone.")) return;
+  try {
+    await api("/api/database?all=1", { method: "DELETE" });
+    editingId = null;
+    refreshDatabase();
+  } catch (e) { alert("Could not clear: " + e.message); }
+}
+$("#db-clear").addEventListener("click", clearDatabase);
+
+/* ------------------------------------------------------------- field map */
+function renderFieldMap(rows) {
+  const svg = $("#field-map");
+  svg.replaceChildren();
+  const legend = $("#map-legend");
+  legend.replaceChildren();
+
+  const pts = rows.filter((r) => r.lat != null && r.lon != null);
+  if (!pts.length) {
+    const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    t.setAttribute("x", 200); t.setAttribute("y", 120); t.setAttribute("text-anchor", "middle");
+    t.setAttribute("fill", "var(--ink-2)"); t.setAttribute("font-size", "13");
+    t.textContent = "No marked locations yet";
+    svg.append(t);
+    return;
+  }
+
+  const pad = 26, w = 400, h = 240;
+  const lats = pts.map((p) => p.lat), lons = pts.map((p) => p.lon);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+  const spanLat = Math.max(maxLat - minLat, 0.0003);
+  const spanLon = Math.max(maxLon - minLon, 0.0003);
+  const xOf = (lon) => pad + ((lon - minLon) / spanLon) * (w - 2 * pad);
+  const yOf = (lat) => (h - pad) - ((lat - minLat) / spanLat) * (h - 2 * pad);   // north = up
+
+  const seen = new Set();
+  pts.forEach((p) => {
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("cx", xOf(p.lon).toFixed(1));
+    c.setAttribute("cy", yOf(p.lat).toFixed(1));
+    c.setAttribute("r", 6);
+    c.setAttribute("fill", colorFor(p.disease));
+    c.setAttribute("stroke", "var(--card)");
+    c.setAttribute("stroke-width", "1.5");
+    c.style.cursor = "pointer";
+    const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+    title.textContent = `${label(p.disease)} — ${p.at.replace("T", " ")}\n`
+      + `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
+    c.append(title);
+    c.addEventListener("click", () => {
+      const row = document.querySelector(`#db-table tr[data-id="${p.id}"]`);
+      if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    svg.append(c);
+
+    if (!seen.has(p.disease)) {
+      seen.add(p.disease);
+      const chip = el("span");
+      const dotEl = el("i"); dotEl.style.background = colorFor(p.disease);
+      chip.append(dotEl, document.createTextNode(label(p.disease)));
+      legend.append(chip);
+    }
+  });
+}
+
+/* ------------------------------------------------------------- camera */
+function frameCanvas() {
+  const v = $("#cam");
+  if (!v.videoWidth) return null;
+  canvas = canvas || document.createElement("canvas");
+  canvas.width = canvas.height = 384;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const side = Math.min(v.videoWidth, v.videoHeight) * 0.86;   // matches the dashed box
+  ctx.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side,
+                0, 0, 384, 384);
+  return canvas;
+}
+
+function showVerdict(d) {
+  const sure = d.sure && d.verdict;
+  $("#verdict").textContent = sure ? label(d.verdict) + " — " + pct(d.confidence)
+                                   : "Not sure";
+  $("#reason").textContent = d.reason || "";
+  const badge = $("#badge");
+  badge.hidden = false;
+  badge.textContent = sure ? `${label(d.verdict)} · ${pct(d.confidence)}` : "Not sure";
+  badge.className = "verdict badge " + (sure ? "v-" + slug(d.verdict) : "v-unsure");
+  if (d.probabilities) bars($("#meter"), d.probabilities);
+}
+
+async function camLoop() {
+  let frames = 0, t0 = performance.now();
+  while (camRunning) {
+    const c = frameCanvas();
+    if (!c) { await new Promise((r) => setTimeout(r, 150)); continue; }
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    try {
+      const d = await api("/api/classify", {
+        method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob,
+      });
+      showVerdict(d);
+      if (d.triggered) { refreshDatabase(); fireSignal(d); }
+    } catch (e) {
+      $("#verdict").textContent = "AI engine unreachable";
+      $("#reason").textContent = e.message;
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    if (++frames % 5 === 0) {
+      const fps = 5000 / (performance.now() - t0);
+      $("#cam-rate").textContent = fps.toFixed(1) + " frames/second";
+      t0 = performance.now();
+    }
+  }
+}
+
+async function startCamera() {
+  const pick = $("#cam-pick");
+  const constraints = { video: pick.value ? { deviceId: { exact: pick.value } }
+                                          : { facingMode: "environment" } };
+  camStream = await navigator.mediaDevices.getUserMedia(constraints);
+  const v = $("#cam");
+  v.srcObject = camStream;
+  await v.play();
+  camRunning = true;
+  $("#cam-idle").hidden = true;
+  $("#guide").hidden = false;
+  $("#cam-toggle").textContent = "Stop camera";
+  setDot("cam", "on", "camera running");
+  listCameras();
+  camLoop();
+}
+
+function stopCamera() {
+  camRunning = false;
+  if (camStream) camStream.getTracks().forEach((t) => t.stop());
+  camStream = null;
+  $("#cam").srcObject = null;
+  $("#cam-idle").hidden = false;
+  $("#guide").hidden = true;
+  $("#badge").hidden = true;
+  $("#cam-toggle").textContent = "Start camera";
+  $("#cam-rate").textContent = "";
+  setDot("cam", "", "camera off");
+  $("#verdict").textContent = "Camera stopped";
+  $("#reason").textContent = "";
+}
+
+async function listCameras() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices())
+      .filter((d) => d.kind === "videoinput");
+    const pick = $("#cam-pick");
+    const current = pick.value;
+    pick.replaceChildren();
+    const auto = document.createElement("option");
+    auto.value = ""; auto.textContent = "Auto";
+    pick.append(auto);
+    devs.forEach((d, i) => {
+      const o = document.createElement("option");
+      o.value = d.deviceId;
+      o.textContent = d.label || `Camera ${i + 1}`;
+      pick.append(o);
+    });
+    if (current && [...pick.options].some((o) => o.value === current)) pick.value = current;
+  } catch (e) { /* labels need permission; Auto still works */ }
+}
+
+/* ------------------------------------------------------------- wiring */
+$("#cam-toggle").addEventListener("click", async () => {
+  if (camRunning) return stopCamera();
+  try {
+    await startCamera();
+  } catch (e) {
+    $("#verdict").textContent = "Could not open the camera";
+    $("#reason").textContent = e.message
+      + " — check the browser's camera permission for this page.";
+  }
+});
+$("#cam-pick").addEventListener("change", async () => {
+  if (camRunning) { stopCamera(); await startCamera(); }
+});
+
+document.querySelectorAll("button[data-cmd]").forEach((b) => {
+  b.addEventListener("click", async () => {
+    try {
+      await api("/api/command", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmd: b.dataset.cmd }),
+      });
+    } catch (e) { alert("Field unit: " + e.message); }
+    pollStatus();
+  });
+});
+
+$("#send-speed").addEventListener("click", async () => {
+  const v = parseInt($("#speed").value, 10);
+  if (!(v >= 0 && v <= 255)) return;
+  try {
+    await api("/api/command", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cmd: "speed " + v }),
+    });
+  } catch (e) { alert("Field unit: " + e.message); }
+});
+
+$("#armed").addEventListener("change", async (e) => {
+  try {
+    await api("/api/arm", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ armed: e.target.checked }),
+    });
+  } catch (err) { alert(err.message); }
+});
+
+listCameras();
+pollStatus();
+pollEvents();
+refreshDatabase();
+setInterval(pollStatus, 1000);
+setInterval(pollEvents, 1200);
+setInterval(refreshDatabase, 8000);
+</script>
+</body>
+</html>

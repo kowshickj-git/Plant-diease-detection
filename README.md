@@ -1,16 +1,31 @@
-# Tea leaf classifier: healthy / spoiled / tea mosquito bug
+# Tea leaf classifier: three diseases and healthy
 
-Three-class classifier for tea leaf photos, with a live camera view and photo upload.
+Four-class classifier for tea leaf photos, with a live camera view and photo upload. It names
+the disease, not just "sick".
 
 | Class | Folder | What it is |
 |-------|--------|------------|
 | `healthy` | `healthy/` | Undamaged leaf |
-| `spoiled` | `algal leaf/`, `brown blight/` | Fungal and algal leaf disease |
+| `algal leaf` | `algal leaf/` | Algal leaf spot (*Cephaleuros*) — raised rusty-orange patches |
+| `brown blight` | `brown blight/` | Brown blight (*Colletotrichum*) — dead brown tissue, pale centre, dark rim |
 | `tea mosquito bug` | `Tea_Mosquito_Bug/` | Feeding damage from *Helopeltis* — dark sunken spots |
+
+`algal leaf` and `brown blight` were a single merged `spoiled` class in earlier commits.
+Checkpoints record their own class list, so a 2- or 3-class model from before the split still
+loads and runs.
 
 ![The web page: a healthy leaf beside an affected one, and an uploaded photo with its verdict](docs/web-ui.png)
 
 ## Setup
+
+**On a Windows machine that has none of this yet, double-click `run.bat`.** It
+finds Python, builds the environment inside the folder, installs what it needs -
+the CUDA build of torch if the machine has an NVIDIA GPU, the much smaller
+CPU-only build if it does not - checks the model really came down from Git LFS,
+and then offers a menu. `run.bat web`, `run.bat rover`, `run.bat sim` and
+`run.bat detect` skip the menu.
+
+By hand instead:
 
 ```
 python -m venv .venv
@@ -84,7 +99,7 @@ loads in the background while the page opens (uploads wait for it). Options:
 3. Run `.venv\Scripts\python detect.py`
 
 The result opens on screen and is saved to the folder named after the verdict —
-`test\healthy\`, `test\spoiled\` or `test\tea_mosquito_bug\`:
+`test\healthy\`, `test\algal_leaf\`, `test\brown_blight\` or `test\tea_mosquito_bug\`:
 * **Green box HEALTHY**, **red box SPOILED** or **violet box TEA MOSQUITO BUG**: the leaf
   and the model's verdict.
 * **Orange boxes** (anything but healthy): brown, yellow or dead patches found by colour
@@ -148,6 +163,88 @@ Less than it looks, and the honest answer is worth stating:
   a leaf still on the bush, several leaves at once, or a phone camera in daylight. The live
   camera view is the place to check that, which is why it has a capture button.
 
+## The spray rover
+
+The classifier can drive the hardware instead of only reporting. `rover_bridge.py`
+watches the camera, and when it is sure a leaf is diseased it stops the rover, opens
+the pump and sweeps the nozzle for as long as that disease calls for.
+
+```
+.venv\Scripts\pip install pyserial
+.venv\Scripts\python rover_bridge.py              # finds the board itself
+.venv\Scripts\python rover_bridge.py --port COM5
+.venv\Scripts\python rover_bridge.py --simulate   # no hardware needed
+```
+
+Opens http://127.0.0.1:8001 - live camera (pick between the laptop's built-in one
+and any external webcam from a dropdown), rover controls, an on-page alert the
+moment a disease is confirmed, a field map of where each one was marked, and the
+saved detections - which can be edited or deleted right there, no file access
+needed. Flash `rover_firmware/rover_firmware.ino` to the ESP32 first (it needs
+the **ESP32Servo** library); none of this needs a re-flash later, since all of
+it lives in `rover_bridge.py` and `web/rover.html`, not the firmware.
+
+| Piece | What it does |
+|-------|--------------|
+| `rover_firmware/rover_firmware.ino` | ESP32: BTS7960 drive, servo nozzle, pump relay, 4 limit switches |
+| `rover_bridge.py` | model + serial link + HTTP server |
+| `web/rover.html` | the control page |
+| `database/` | every detection: a JPEG and a row in `detections.db` (SQLite) - editable and deletable from the page |
+
+**Spray times are per disease** - three diseases, three lengths, matching
+`stop1` / `stop2` / `stop3` in the firmware:
+
+| Disease | Pump + sweep | Firmware command |
+|---------|--------------|------------------|
+| algal leaf | 10 s | `stop1` |
+| brown blight | 15 s | `stop2` |
+| tea mosquito bug | 20 s | `stop3` |
+
+Set in `SPRAY_SECONDS` in `rover_bridge.py`, and overridable at run time with
+`--spray "tea mosquito bug=15"`.
+
+**Every saved detection gets a field position.** There is no GPS on the rover
+yet, so the position is a random point near `--field-center` (a placeholder
+tea-estate location by default, `--field-center "lat,lon"` to change it, within
+`--field-radius` metres of it) - close enough to plot real-looking pins on the
+page's field map, not a real fix. Swapping it for an actual GPS reading later
+only means changing the one call to `random_point_near()` in `Brain.on_frame`.
+
+Both class lists this project has produced are
+covered, so the 3-class and the 4-class model each drive the rover.
+
+**A detection does not spray on its own.** It takes three frames in a row naming
+the same disease above 75% confidence, and then nothing fires for 20 seconds. One
+flicker as the camera passes a leaf will not wet the ground. Untick *Spraying
+armed* on the page to keep recording detections without running the pump.
+
+**The wheels are switched off at the driver, not just given zero duty.** The
+BTS7960's two enable pins go LOW for the whole spray, which disconnects both
+half-bridges. Holding them permanently HIGH - as the original sketch did - left
+the bridges live, and attaching the servo can hand its LEDC timer to the pins
+`analogWrite()` drives, which made the wheels creep as soon as a spray began.
+`ESP32PWM::allocateTimer(0)` keeps the servo off the motor's timer as well.
+
+**The nozzle sweeps side to side the whole time, not once.** Two degrees every
+15 ms across the servo's full travel, turning round at each end and carrying on
+until the timer runs out - about seven crossings in ten seconds. Each finished
+cycle reports `sweeps=N`, and the page and the log call it out when that number
+comes back 0 or 1, which is what a servo stuck at one end looks like.
+
+Two things can freeze it at one end, and the sketch now avoids both: calling
+`analogWrite()` from inside the sweep loop, which puts motor PWM in the servo's
+timing path, and detaching the servo between sprays, which hands its LEDC
+channel to the motor pins so the re-attach runs at 1 kHz instead of 50 Hz. The
+servo therefore stays attached, parked at 90 degrees, and the wheels are cut
+once at the start of the cycle rather than repeatedly during it. To watch the
+servo on its own with the pump shut, press *Sweep only, no pump* on the page, or
+send `sweep 10000` over serial.
+
+**The firmware never blocks.** The spray is a state machine, so `abort` still works
+mid-spray and the wheels stay commanded-stopped throughout. The limit switches
+cannot restart the wheels while the rover is stopped or spraying - in the
+serial-monitor sketch they could, a few milliseconds after a `stop`.
+
 ## Why the extra steps: the dataset has shortcuts
 
 * **Background colour:** 73 of 74 healthy photos are on blue paper and all 226 diseased
@@ -209,7 +306,8 @@ label smoothing 0.1, class- and duplicate-balanced sampling, bf16, flip TTA at i
   (a leaf still on the bush, several leaves in one frame, very different lighting or camera).
   Adding photos in the conditions where you will use the model is the most effective improvement.
 * Confidence tops out around 95% because of label smoothing. Treat anything below ~80% as uncertain.
-* The model always answers healthy or spoiled, even for photos with no tea leaf in them.
-  The excluded grass-and-soil photo comes out as "spoiled".
+* The model always answers with one of its four classes, even for photos with no tea leaf
+  in them. The excluded grass-and-soil photo comes out as a disease. The live camera view
+  guards against this with a confidence floor (see **Live camera**); the upload path does not.
 * The leaf box and orange damage boxes come from colour segmentation built for a leaf on
   plain paper. On busy backgrounds the leaf box falls back to the whole photo.

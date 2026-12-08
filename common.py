@@ -12,9 +12,10 @@ import torch
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent
-# Class 2 was added after the first binary model; checkpoints record their own
-# class list, so an older 2-class model still loads (see build_model).
-CLASSES = ["healthy", "spoiled", "tea mosquito bug"]
+# Three diseases plus healthy. Algal leaf and brown blight were one merged
+# "spoiled" class until they were split apart; checkpoints record their own
+# class list, so older 2- and 3-class models still load (see build_model).
+CLASSES = ["healthy", "algal leaf", "brown blight", "tea mosquito bug"]
 MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 STD = np.array([0.229, 0.224, 0.225], np.float32)
 
@@ -119,7 +120,8 @@ def random_background(rng: np.random.Generator, size: int) -> np.ndarray:
         c = c0 + (c1 - c0) * n
     # Uneven lighting, like a phone photo of paper.
     shade = 1.0 + (_smooth_noise(rng, size, 3) - 0.5) * rng.uniform(0, 0.35)
-    return np.clip(c * shade + rng.normal(0, 3, (size, size, 1)), 0, 255).astype(np.float32)
+    noise = rng.normal(0, 3, (size, size, 1)).astype(np.float32)  # float32: half the temporary
+    return np.clip(c * shade + noise, 0, 255).astype(np.float32)
 
 
 def color_jitter_leaf(rgb: np.ndarray, rng: np.random.Generator) -> np.ndarray:

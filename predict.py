@@ -20,12 +20,14 @@ from common import ROOT, build_model, photo_to_input, to_tensor
 IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
 
-def load(model_path):
+def load(model_path, device=None):
+    """device: "cuda", "cpu", or None to pick the GPU when there is one.
+    Forcing "cpu" is useful while a training run has the GPU."""
     ckpt = torch.load(model_path, map_location="cpu", weights_only=False)
     # Build with the checkpoint's own class count so older models still load.
     model = build_model(ckpt["arch"], pretrained=False, num_classes=len(ckpt["classes"]))
     model.load_state_dict(ckpt["state_dict"])
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     return model.to(device).eval(), ckpt["size"], ckpt["classes"], device
 
 

@@ -16,6 +16,8 @@
     --healthy-soft: #e3f3e7;
     --spoiled: #c5281c;
     --spoiled-soft: #fcebe8;
+    --algal: #b06a00;
+    --algal-soft: #fbefdc;
     --tmb: #7d3bab;
     --tmb-soft: #f2e9fa;
     --damage: #e07b00;
@@ -35,6 +37,8 @@
       --healthy-soft: #1c3324;
       --spoiled: #ff8172;
       --spoiled-soft: #3a211d;
+      --algal: #f0b24a;
+      --algal-soft: #352a17;
       --tmb: #c79bec;
       --tmb-soft: #2e2238;
       --damage: #ffa23d;
@@ -86,8 +90,8 @@
 
   /* ---------------------------------------------------------- cards */
   .grid { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
-  .grid-3 { grid-template-columns: repeat(3, 1fr); }
-  @media (max-width: 980px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
+  .grid-3 { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 1100px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 760px) { .grid, .grid-3 { grid-template-columns: 1fr; } }
   .card {
     background: var(--panel); border: 1px solid var(--line);
@@ -103,7 +107,8 @@
   }
   .verdict::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .v-healthy { color: var(--healthy); background: var(--healthy-soft); }
-  .v-spoiled { color: var(--spoiled); background: var(--spoiled-soft); }
+  .v-spoiled, .v-brown_blight { color: var(--spoiled); background: var(--spoiled-soft); }
+  .v-algal_leaf { color: var(--algal); background: var(--algal-soft); }
   .v-tea_mosquito_bug { color: var(--tmb); background: var(--tmb-soft); }
   .v-unsure { color: var(--ink-2); background: var(--panel-2); }
 
@@ -227,7 +232,8 @@
      beside it. A silently empty bar is worse than no animation. */
   .fill { height: 100%; border-radius: 99px; }
   .fill.healthy { background: var(--healthy); }
-  .fill.spoiled { background: var(--spoiled); }
+  .fill.spoiled, .fill.brown_blight { background: var(--spoiled); }
+  .fill.algal_leaf { background: var(--algal); }
   .fill.tea_mosquito_bug { background: var(--tmb); }
   .fill.damage { background: var(--damage); }
   .verdict-line { margin: 0; font-size: 14.5px; color: var(--ink-2); }
@@ -249,9 +255,10 @@
 
   <header>
     <h1>Tea Leaf Check</h1>
-    <p class="lede">Point the camera at a tea leaf, or upload a photo. The model says whether it
-      is <strong>healthy</strong>, <strong>diseased</strong>, or damaged by the
-      <strong>tea mosquito bug</strong>, and marks the damaged tissue it found.</p>
+    <p class="lede">Point the camera at a tea leaf, or upload a photo. The model tells
+      <strong>healthy</strong> apart from three problems — <strong>algal leaf spot</strong>,
+      <strong>brown blight</strong> and the <strong>tea mosquito bug</strong> — and marks the
+      damaged tissue it found.</p>
     <div class="status" id="status" data-state="loading">
       <span class="dot"></span><span id="status-text">Starting the model…</span>
     </div>
@@ -264,7 +271,8 @@
     <div class="grid grid-3" id="showcase"></div>
     <div class="legend">
       <span><i class="swatch" style="border-color: var(--healthy)"></i> Green box — judged healthy</span>
-      <span><i class="swatch" style="border-color: var(--spoiled)"></i> Red box — judged diseased</span>
+      <span><i class="swatch" style="border-color: var(--algal)"></i> Amber box — algal leaf spot</span>
+      <span><i class="swatch" style="border-color: var(--spoiled)"></i> Red box — brown blight</span>
       <span><i class="swatch" style="border-color: var(--tmb)"></i> Violet box — tea mosquito bug</span>
       <span><i class="swatch" style="border-color: var(--damage)"></i> Orange box — damaged tissue</span>
     </div>
@@ -282,9 +290,10 @@
     <input type="file" id="file" accept="image/*" multiple hidden>
     <div class="examples">
       <span>No photo handy?</span>
-      <button class="ex" type="button" data-ex="healthy" disabled>Try a healthy leaf</button>
-      <button class="ex" type="button" data-ex="spoiled" disabled>Try a diseased leaf</button>
-      <button class="ex" type="button" data-ex="tea mosquito bug" disabled>Try a tea mosquito bug leaf</button>
+      <button class="ex" type="button" data-ex="healthy" disabled>Healthy</button>
+      <button class="ex" type="button" data-ex="algal leaf" disabled>Algal leaf spot</button>
+      <button class="ex" type="button" data-ex="brown blight" disabled>Brown blight</button>
+      <button class="ex" type="button" data-ex="tea mosquito bug" disabled>Tea mosquito bug</button>
     </div>
   </section>
 
@@ -352,13 +361,19 @@
   // the id itself, so adding a class server-side does not break the page.
   const LABEL = {
     healthy: "Healthy",
-    spoiled: "Diseased",
+    "algal leaf": "Algal leaf spot",
+    "brown blight": "Brown blight",
     "tea mosquito bug": "Tea mosquito bug",
+    spoiled: "Diseased",            // older merged class, if such a model is loaded
   };
   const label = (c) => LABEL[c] || c;
   const slug = (c) => c.replace(/ /g, "_");
   const VERDICT_LINE = {
     healthy: "No disease or pest damage found. The leaf tissue is evenly coloured.",
+    "algal leaf": "Algal leaf spot — raised rusty-orange patches where the alga has " +
+      "grown on the leaf surface. The orange boxes mark the affected tissue.",
+    "brown blight": "Brown blight — dead brown tissue with a pale centre and a darker " +
+      "rim, which spreads and tears the leaf. The orange boxes mark it.",
     spoiled: "The model found disease on this leaf. The orange boxes mark the discoloured tissue.",
     "tea mosquito bug": "The model found tea mosquito bug damage — the dark sunken " +
       "feeding spots this pest leaves behind. The orange boxes mark the damaged tissue.",
@@ -367,7 +382,11 @@
   /* ----------------------------------------- before / after component */
   function comparison(originalSrc, annotatedSrc, level) {
     const box = el("div", "cmp" + (level ? " level" : ""));
-    box.style.setProperty("--pos", "50%");
+    // 38%, not 50%: detect.py writes the verdict label along the top of the
+    // analysed image, and a centred handle cut the longer ones in half
+    // ("...QUITO BUG 93%"). Opening the analysed side wider shows the whole
+    // label while still leaving most of the original photo visible.
+    box.style.setProperty("--pos", "38%");
     const base = el("img", "base");
     base.src = originalSrc;
     base.alt = "The photo as uploaded";
@@ -378,7 +397,7 @@
     top.append(over);
     const range = el("input");
     range.type = "range";
-    range.min = 0; range.max = 100; range.value = 50; range.step = "any";
+    range.min = 0; range.max = 100; range.value = 38; range.step = "any";  // matches --pos above
     range.setAttribute("aria-label", "Reveal the analysed image");
     range.addEventListener("input", () => box.style.setProperty("--pos", range.value + "%"));
     box.append(base, top, el("div", "bar"), range,
@@ -542,23 +561,34 @@
 
   /* ---------------------------------------------------------- camera */
   // A classifier always returns one of its classes, however little the frame
-  // looks like a leaf. Two guards stop it from labelling the wall confidently:
-  // a leaf-like-colour check done here in the browser, and a confidence floor.
+  // looks like a leaf, so pointed at a wall it still names a disease rather
+  // than "nothing". A confidence floor is the guard. Measured on this 4-class
+  // model, which label smoothing caps at 0.925:
+  //   blank and textured frames (walls, desk, skin, denim, shadow, fabric,
+  //       wood grain, green mush)  --  28.8% to 30.0%, i.e. near the 25%
+  //       chance level: the model is honestly unsure, so a floor catches these
+  //   studio leaf photos  --  92.4% to 92.9%, pinned at the ceiling
+  //   the same photos degraded the way a camera degrades them (small sensor,
+  //       blur, light and colour shifts, JPEG) --  5th percentile 92.5% for a
+  //       good webcam, 87.1% for a typical laptop one, 58.7% for a bad camera
+  //       in bad light
+  // So the floor sits at 0.75, not near the ceiling: 0.90 looked safe against
+  // studio photos but would reject 7% of real leaves through a laptop camera
+  // and 23% through a poor one, while catching nothing extra - blank frames
+  // score 29% either way.
+  //
+  // What the floor cannot do: a frame filled with real vegetation. The
+  // grass-and-soil photo excluded from the dataset scores 91.7% as algal leaf.
+  // Abstaining on that would need a floor above 0.92, inside the 0.5 pp band
+  // where the real leaves sit. Hold one leaf up, not a handful of foliage.
+  //
+  // Two earlier guards were dropped because measurement showed they did not
+  // work: counting brown pixels as leaf-like matched a hand and a wooden desk
+  // completely, and the flipped views agree on a blank wall as readily as on
+  // a leaf.
   const CAM = {
     send: 384,        // square sent to the model, matching its input size
-    // A classifier always returns one of its classes, so pointed at a wall it
-    // answers "healthy" rather than "nothing". Measured on this model:
-    //   no leaf (36 backdrops: walls, desk, hand, sky, paper, textures)
-    //       confidence never above 88.3%
-    //   real leaves (120 frames, also dimmed, brightened, blurred, rotated
-    //       and JPEG-crushed the way a camera degrades them)
-    //       confidence never below 93.4%
-    // Label smoothing caps this model near 93.6%, which is what opens the gap.
-    // 90% sits in the middle of it. Two earlier guards were dropped because
-    // measurement showed they did not work: counting brown pixels as
-    // leaf-like matched a hand and a wooden desk completely, and the flipped
-    // views agree on a blank wall just as readily as on a leaf.
-    minConfidence: 0.90,
+    minConfidence: 0.75,
     smoothing: 0.6,   // weight kept from the previous frame, to stop flicker
   };
   const camEls = {

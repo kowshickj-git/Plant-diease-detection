@@ -1,17 +1,21 @@
-"""Classify tea leaves (healthy / spoiled / tea mosquito bug) and save annotated images.
+"""Classify tea leaves and save annotated images.
+
+Classes: healthy, algal leaf, brown blight, tea mosquito bug.
 
 HOW TO USE
   1. Paste the path of an image (or a folder of images) into IMAGE_PATH below.
   2. Run:   .venv\\Scripts\\python detect.py
   The annotated result opens on screen and is saved to the folder named after
-  the verdict: test/healthy/, test/spoiled/ or test/tea_mosquito_bug/.
+  the verdict: test/healthy/, test/algal_leaf/, test/brown_blight/ or
+  test/tea_mosquito_bug/.
 
 You can also pass paths on the command line instead of editing the file:
       .venv\\Scripts\\python detect.py "C:\\photos\\leaf1.jpg" "C:\\photos\\more_leaves"
 
 What the boxes mean
-  * Big box (green = HEALTHY, red = SPOILED, violet = TEA MOSQUITO BUG): the
-    leaf, with the model's verdict and confidence, from the trained classifier.
+  * Big box (green = HEALTHY, amber = ALGAL LEAF, red = BROWN BLIGHT,
+    violet = TEA MOSQUITO BUG): the leaf, with the model's verdict and
+    confidence, from the trained classifier.
   * Orange boxes (anything other than healthy): discoloured tissue (brown,
     yellow or dead patches) found by colour analysis inside the leaf. They show
     where the damage is. They are not a second opinion on the verdict.
@@ -42,8 +46,9 @@ from prepare_data import leaf_mask
 
 OUT_DIR = ROOT / "test"
 WORK = 640  # analysis resolution (long side); boxes are scaled back to the photo
-COLORS = {"healthy": (30, 200, 60), "spoiled": (230, 30, 30),
-          "tea mosquito bug": (165, 60, 200)}
+COLORS = {"healthy": (30, 200, 60), "algal leaf": (215, 120, 20),
+          "brown blight": (230, 30, 30), "tea mosquito bug": (165, 60, 200),
+          "spoiled": (230, 30, 30)}  # 'spoiled' kept so older models still draw
 AREA_COLOR = (255, 150, 0)
 
 

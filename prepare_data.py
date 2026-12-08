@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "cache"
 WORK_SIZE = 640  # long side used for segmentation and caching
 # Subclass folder -> label (0 = healthy, 1 = spoiled, 2 = tea mosquito bug)
-SUBCLASSES = {"healthy": 0, "algal leaf": 1, "brown blight": 1, "Tea_Mosquito_Bug": 2}
+SUBCLASSES = {"healthy": 0, "algal leaf": 1, "brown blight": 2, "Tea_Mosquito_Bug": 3}
 # Not a tea-leaf sample: a photo of grass and soil with a small weed.
 EXCLUDE = {"healthy/UNADJUSTEDNONRAW_thumb_23c.jpg"}
 
@@ -205,10 +205,14 @@ def group_near_duplicates(rows, threshold=0.93):
     feats = np.concatenate(feats).astype(np.float64)
     groups = fcluster(linkage(feats, method="complete", metric="cosine"),
                       t=1 - threshold, criterion="distance")
-    # Groups never mix binary labels in practice; key by label anyway so a
-    # stratified split stays well defined.
+    # The cluster id alone is the group key. It used to be prefixed with the
+    # label, which was harmless while algal leaf and brown blight shared one,
+    # but two clusters hold both: prefixing by label would tear each of those
+    # into two groups and let one physical leaf land in two different folds.
+    # fcluster ids are unique across the whole dataset, so the bare id is a
+    # correct key and keeps such a cluster together.
     for r, gid in zip(rows, groups):
-        r["group"] = f"{r['label']}-{gid}"
+        r["group"] = str(gid)
     return rows
 
 
